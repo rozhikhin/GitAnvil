@@ -6,7 +6,9 @@ import type {
   CommitDetailsDto,
   CommitFilterDto,
   FileDiffDto,
+  PullStrategyDto,
   RecentRepositoryDto,
+  RemoteProgressEventDto,
   ThemeMode,
   WorkspaceSnapshotDto,
 } from '@shared/ipc/schemas';
@@ -28,6 +30,7 @@ export interface WorkspaceState {
   error: string | null;
   errorCode: AppErrorCode | null;
   statusMessage: string;
+  remoteProgress: RemoteProgressEventDto | null;
   appVersion: string;
   theme: ThemeMode;
   activeRepoPath: string;
@@ -89,6 +92,10 @@ export interface WorkspaceState {
   rebaseBranch(ontoBranch: string): Promise<boolean>;
   cherryPickCommit(commitHash: string): Promise<boolean>;
   abortOperation(operation: ActiveGitOperationDto): Promise<boolean>;
+  fetchRemote(prune?: boolean): Promise<boolean>;
+  pullRemote(strategy?: PullStrategyDto): Promise<boolean>;
+  pushRemote(options?: { setUpstream?: boolean; forceWithLease?: boolean }): Promise<boolean>;
+  setRemoteProgress(event: RemoteProgressEventDto | null): void;
   setCommandPaletteOpen(open: boolean): void;
   clearError(): void;
 }
@@ -103,6 +110,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     if (isErr(res)) {
       set({
         loading: false,
+        remoteProgress: null,
         error: res.error.details
           ? `${res.error.message} — ${res.error.details}`
           : res.error.message,
@@ -134,6 +142,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
 
     set({
       loading: false,
+      remoteProgress: null,
       snapshot,
       commitFilter: nextFilter,
       selectedCommitHash: nextCommit,
@@ -155,6 +164,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     error: null,
     errorCode: null,
     statusMessage: 'Initializing GitAnvil workspace...',
+    remoteProgress: null,
     appVersion: '0.1.0',
     theme: 'dark',
     activeRepoPath: 'demo://gitanvil',
@@ -659,6 +669,47 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         }),
       );
       return result.ok;
+    },
+
+    async fetchRemote(prune = true) {
+      const result = await runBranchMutation(() =>
+        gitAnvilClient.fetch({
+          repoPath: get().activeRepoPath,
+          prune,
+        }),
+      );
+      return result.ok;
+    },
+
+    async pullRemote(strategy: PullStrategyDto = 'merge') {
+      const result = await runBranchMutation(() =>
+        gitAnvilClient.pull({
+          repoPath: get().activeRepoPath,
+          strategy,
+        }),
+      );
+      return result.ok;
+    },
+
+    async pushRemote(options?: { setUpstream?: boolean; forceWithLease?: boolean }) {
+      const result = await runBranchMutation(() =>
+        gitAnvilClient.push({
+          repoPath: get().activeRepoPath,
+          ...(options?.setUpstream !== undefined ? { setUpstream: options.setUpstream } : {}),
+          ...(options?.forceWithLease !== undefined
+            ? { forceWithLease: options.forceWithLease }
+            : {}),
+        }),
+      );
+      return result.ok;
+    },
+
+    setRemoteProgress(event: RemoteProgressEventDto | null) {
+      if (!event || event.finished) {
+        set({ remoteProgress: null });
+        return;
+      }
+      set({ remoteProgress: event });
     },
 
     setCommandPaletteOpen(open: boolean) {

@@ -10,13 +10,16 @@ import { ShelfPanel } from './features/shelf/ShelfPanel';
 import { StatusBar } from './features/workbench/StatusBar';
 import { ToolStripe } from './features/workbench/ToolStripe';
 import { TopToolbar } from './features/workbench/TopToolbar';
+import { gitAnvilClient } from './services/gitAnvilClient';
 import { useWorkspaceStore } from './state/useWorkspaceStore';
 
 export function App() {
   const {
     loading,
     error,
+    errorCode,
     statusMessage,
+    remoteProgress,
     appVersion,
     theme,
     recentRepositories,
@@ -65,6 +68,10 @@ export function App() {
     rebaseBranch,
     cherryPickCommit,
     abortOperation,
+    fetchRemote,
+    pullRemote,
+    pushRemote,
+    setRemoteProgress,
     setCommandPaletteOpen,
     clearError,
   } = useWorkspaceStore();
@@ -79,6 +86,12 @@ export function App() {
   useEffect(() => {
     void initialize();
   }, [initialize]);
+
+  useEffect(() => {
+    return gitAnvilClient.onRemoteProgress((event) => {
+      setRemoteProgress(event);
+    });
+  }, [setRemoteProgress]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -139,6 +152,9 @@ export function App() {
         onBrowseLocalRepository={() => void selectAndOpenRepository()}
         onSwitchToDemo={() => void switchToDemo()}
         onRefresh={() => void refresh()}
+        onFetch={() => void fetchRemote(true)}
+        onPull={() => void pullRemote('merge')}
+        onPush={() => void pushRemote({ setUpstream: true })}
         onToggleTheme={() => void setTheme(theme === 'dark' ? 'light' : 'dark')}
         onOpenCommandPalette={() => setCommandPaletteOpen(true)}
       />
@@ -188,7 +204,7 @@ export function App() {
       {error && (
         <div
           role="alert"
-          className="flex items-center justify-between border-b px-3 py-1.5 text-xs"
+          className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-xs"
           style={{
             backgroundColor: 'var(--diff-del-bg)',
             borderColor: 'var(--border-subtle)',
@@ -196,12 +212,37 @@ export function App() {
           }}
         >
           <span className="flex items-center gap-2">
-            <AlertCircle size={14} />
-            <span>{error}</span>
+            <AlertCircle size={14} className="shrink-0" />
+            <span>
+              {error}
+              {errorCode === 'AUTH_ERROR' ? ' (Check SSH keys or Git credential helper.)' : ''}
+            </span>
           </span>
-          <button type="button" onClick={clearError} aria-label="Dismiss error">
-            <X size={14} />
-          </button>
+          <div className="flex items-center gap-2">
+            {errorCode === 'NON_FAST_FORWARD' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void pullRemote('rebase')}
+                  className="rounded border px-2 py-0.5 text-[11px] hover:bg-[var(--bg-hover)]"
+                  style={{ borderColor: 'var(--border-subtle)' }}
+                >
+                  Pull (Rebase)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void pushRemote({ forceWithLease: true })}
+                  className="rounded px-2 py-0.5 text-[11px] font-medium"
+                  style={{ backgroundColor: 'var(--status-deleted)', color: '#ffffff' }}
+                >
+                  Force Push (--force-with-lease)
+                </button>
+              </>
+            )}
+            <button type="button" onClick={clearError} aria-label="Dismiss error">
+              <X size={14} />
+            </button>
+          </div>
         </div>
       )}
 
@@ -318,6 +359,7 @@ export function App() {
         repository={repository}
         changesCount={snapshot?.totalChangesCount ?? 0}
         statusMessage={statusMessage}
+        remoteProgress={remoteProgress}
         appVersion={appVersion}
       />
 
@@ -343,6 +385,10 @@ export function App() {
         onRebaseBranch={(branch) => void rebaseBranch(branch.name)}
         onCherryPickCommit={(hash) => void cherryPickCommit(hash)}
         onAbortOperation={(op) => void abortOperation(op)}
+        onFetch={() => void fetchRemote(true)}
+        onPull={() => void pullRemote('merge')}
+        onPullRebase={() => void pullRemote('rebase')}
+        onPush={() => void pushRemote({ setUpstream: true })}
       />
 
       <CreateBranchDialog

@@ -51,4 +51,41 @@ describe('GitErrorClassifier', () => {
     const mapped = classifyGitError('checkout', raw);
     expect(mapped.code).toBe('GIT_COMMAND_ERROR');
   });
+
+  it('classifies authentication failures as AUTH_ERROR', () => {
+    for (const stderr of [
+      "fatal: could not read Username for 'https://github.com': terminal prompts disabled",
+      'remote: Invalid username or password.\nfatal: Authentication failed for https://example.com/repo.git/',
+      'git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.',
+      'fatal: unable to access https://example.com/repo.git/: The requested URL returned error: 403',
+    ]) {
+      const mapped = classifyGitError('fetch', gitCommandError('git fetch failed', stderr));
+      expect(mapped.code, `Expected AUTH_ERROR for ${stderr}`).toBe('AUTH_ERROR');
+    }
+  });
+
+  it('classifies rejected pushes and non-ff pulls as NON_FAST_FORWARD', () => {
+    for (const stderr of [
+      '! [rejected]        main -> main (non-fast-forward)\nerror: failed to push some refs',
+      '! [rejected]        main -> main (fetch first)\nhint: Updates were rejected because the remote contains work that you do not have locally.',
+      'fatal: Not possible to fast-forward, aborting.',
+      '! [rejected]        main -> main (stale info)',
+    ]) {
+      const mapped = classifyGitError('push', gitCommandError('git push failed', stderr));
+      expect(mapped.code, `Expected NON_FAST_FORWARD for ${stderr}`).toBe('NON_FAST_FORWARD');
+    }
+  });
+
+  it('classifies missing upstream or remote destination as REMOTE_NOT_CONFIGURED', () => {
+    for (const stderr of [
+      'fatal: The current branch feat/x has no upstream branch.',
+      'fatal: No configured push destination.',
+      "fatal: 'origin' does not appear to be a git repository",
+    ]) {
+      const mapped = classifyGitError('pull', gitCommandError('git pull failed', stderr));
+      expect(mapped.code, `Expected REMOTE_NOT_CONFIGURED for ${stderr}`).toBe(
+        'REMOTE_NOT_CONFIGURED',
+      );
+    }
+  });
 });

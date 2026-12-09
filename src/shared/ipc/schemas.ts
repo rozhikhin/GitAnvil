@@ -36,6 +36,7 @@ export const RepositoryInfoSchema = z.object({
   ahead: z.number().int().nonnegative(),
   behind: z.number().int().nonnegative(),
   activeOperation: ActiveGitOperationSchema.nullable().optional(),
+  remotes: z.array(z.string()).optional(),
 });
 export type RepositoryInfoDto = z.infer<typeof RepositoryInfoSchema>;
 
@@ -340,3 +341,42 @@ export const BranchOperationResultSchema = z.object({
   snapshot: WorkspaceSnapshotSchema,
 });
 export type BranchOperationResultDto = z.infer<typeof BranchOperationResultSchema>;
+
+export const RemoteSyncOperationSchema = z.enum(['fetch', 'pull', 'push']);
+export type RemoteSyncOperationDto = z.infer<typeof RemoteSyncOperationSchema>;
+
+export const PullStrategySchema = z.enum(['merge', 'rebase', 'ff-only']);
+export type PullStrategyDto = z.infer<typeof PullStrategySchema>;
+
+export const RemoteProgressEventSchema = z.object({
+  repoPath: z.string(),
+  operation: RemoteSyncOperationSchema,
+  phase: z.string(),
+  percent: z.number().int().min(0).max(100).nullable(),
+  finished: z.boolean(),
+});
+export type RemoteProgressEventDto = z.infer<typeof RemoteProgressEventSchema>;
+
+export const FetchRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  remote: z.string().trim().min(1).optional(),
+  prune: z.boolean().default(true),
+});
+export type FetchRequestDto = z.infer<typeof FetchRequestSchema>;
+
+export const PullRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  remote: z.string().trim().min(1).optional(),
+  branch: z.string().trim().min(1).optional(),
+  strategy: PullStrategySchema.default('merge'),
+});
+export type PullRequestDto = z.infer<typeof PullRequestSchema>;
+
+export const PushRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  remote: z.string().trim().min(1).optional(),
+  branch: z.string().trim().min(1).optional(),
+  setUpstream: z.boolean().optional(),
+  forceWithLease: z.boolean().optional(),
+});
+export type PushRequestDto = z.infer<typeof PushRequestSchema>;

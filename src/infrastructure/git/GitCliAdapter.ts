@@ -21,10 +21,15 @@ import type {
   CommitChangesInput,
   CreateBranchInput,
   DeleteBranchInput,
+  FetchInput,
   GetFileDiffOptions,
   GitRepositoryPort,
   MergeBranchInput,
+  PullInput,
+  PushInput,
   RebaseBranchInput,
+  RemoteProgressCallback,
+  RemoteSyncOperation,
 } from '@core/repository/domain/ports/GitRepositoryPort';
 import { RepoPath } from '@core/repository/domain/value-objects/RepoPath';
 import {
@@ -44,6 +49,7 @@ import {
 import { parseGitDiff } from './parsers/GitDiffParser';
 import { classifyGitError } from './parsers/GitErrorClassifier';
 import { GIT_LOG_FORMAT, parseGitLog } from './parsers/GitLogParser';
+import { parseGitProgressLine } from './parsers/GitProgressParser';
 import { parseGitStatus } from './parsers/GitStatusParser';
 
 export class GitCliAdapter implements GitRepositoryPort {
@@ -75,7 +81,10 @@ export class GitCliAdapter implements GitRepositoryPort {
     }
 
     const parsed = parseGitStatus(statusRes.value.stdout);
-    const activeOperation = await this.detectActiveOperation(repoPath);
+    const [activeOperation, remotes] = await Promise.all([
+      this.detectActiveOperation(repoPath),
+      this.listRemotes(repoPath),
+    ]);
     const repoPathObj = RepoPath.create(repoPath);
     const repoName = !isErr(repoPathObj)
       ? repoPathObj.value.basename
@@ -91,6 +100,7 @@ export class GitCliAdapter implements GitRepositoryPort {
       ahead: parsed.branch.ahead,
       behind: parsed.branch.behind,
       activeOperation,
+      remotes,
     });
   }
 
@@ -444,6 +454,166 @@ export class GitCliAdapter implements GitRepositoryPort {
     const res = await this.runner.run([operation, '--abort'], { cwd: repoPath });
     if (isErr(res)) return err(classifyGitError(`abort ${operation}`, res.error));
     return ok({ summary: `Aborted ${operation}` });
+  }
+
+  async fetch(
+    repoPath: string,
+    input: FetchInput,
+    onProgress?: RemoteProgressCallback,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const args = ['fetch', '--progress'];
+    if (input.prune) {
+      args.push('--prune');
+    }
+    if (input.remote) {
+      args.push(input.remote);
+    } else {
+      args.push('--all');
+    }
+
+    const res = await this.runRemoteSync(
+      repoPath,
+      'fetch',
+      args,
+      'Connecting to remote...',
+      onProgress,
+    );
+    if (isErr(res)) return res;
+    return ok({
+      summary: input.remote ? `Fetched from ${input.remote}` : 'Fetched all remotes',
+    });
+  }
+
+  async pull(
+    repoPath: string,
+    input: PullInput,
+    onProgress?: RemoteProgressCallback,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const args = ['pull', '--progress'];
+    if (input.strategy === 'rebase') {
+      args.push('--rebase');
+    } else if (input.strategy === 'ff-only') {
+      args.push('--ff-only');
+    } else {
+      args.push('--no-rebase', '--no-edit');
+    }
+
+    if (input.remote) {
+      args.push(input.remote);
+      if (input.branch) {
+        args.push(input.branch);
+      }
+    }
+
+    const res = await this.runRemoteSync(
+      repoPath,
+      'pull',
+      args,
+      'Pulling remote changes...',
+      onProgress,
+    );
+    if (isErr(res)) return res;
+    return ok({
+      summary:
+        input.strategy === 'rebase' ? 'Pulled and rebased onto remote' : 'Pulled remote changes',
+    });
+  }
+
+  async push(
+    repoPath: string,
+    input: PushInput,
+    onProgress?: RemoteProgressCallback,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const args = ['push', '--progress'];
+    if (input.setUpstream) {
+      args.push('-u');
+    }
+    if (input.forceWithLease) {
+      args.push('--force-with-lease');
+    }
+
+    if (input.setUpstream) {
+      const infoRes = await this.getRepositoryInfo(repoPath);
+      const remoteName =
+        input.remote ?? (isErr(infoRes) ? 'origin' : (infoRes.value.remotes?.[0] ?? 'origin'));
+      const branchName =
+        input.branch ?? (isErr(infoRes) ? undefined : (infoRes.value.currentBranch ?? undefined));
+      args.push(remoteName);
+      if (branchName) {
+        args.push(branchName);
+      }
+    } else if (input.remote) {
+      args.push(input.remote);
+      if (input.branch) {
+        args.push(input.branch);
+      }
+    }
+
+    const res = await this.runRemoteSync(
+      repoPath,
+      'push',
+      args,
+      'Pushing commits to remote...',
+      onProgress,
+    );
+    if (isErr(res)) return res;
+    return ok({
+      summary: input.forceWithLease ? 'Force-pushed (--force-with-lease)' : 'Pushed to remote',
+    });
+  }
+
+  private async runRemoteSync(
+    repoPath: string,
+    operation: RemoteSyncOperation,
+    args: readonly string[],
+    initialPhase: string,
+    onProgress?: RemoteProgressCallback,
+  ): Promise<Result<void, AppError>> {
+    onProgress?.({
+      repoPath,
+      operation,
+      phase: initialPhase,
+      percent: null,
+      finished: false,
+    });
+
+    try {
+      const res = await this.runner.runWithProgress(args, { cwd: repoPath }, (line) => {
+        const parsed = parseGitProgressLine(line);
+        if (parsed) {
+          onProgress?.({
+            repoPath,
+            operation,
+            phase: parsed.phase,
+            percent: parsed.percent,
+            finished: false,
+          });
+        }
+      });
+
+      if (isErr(res)) {
+        return err(classifyGitError(operation, res.error));
+      }
+      return ok(undefined);
+    } finally {
+      onProgress?.({
+        repoPath,
+        operation,
+        phase: `Finished ${operation}`,
+        percent: 100,
+        finished: true,
+      });
+    }
+  }
+
+  private async listRemotes(repoPath: string): Promise<string[]> {
+    const res = await this.runner.run(['remote'], { cwd: repoPath });
+    if (isErr(res)) return [];
+    return res.value.stdout
+      .replace(/\r\n/g, '\n')
+      .split('\n')
+      .map((r) => r.trim())
+      .filter((r) => r.length > 0);
   }
 
   private async detectActiveOperation(repoPath: string): Promise<ActiveGitOperation | null> {

@@ -11,4 +11,5 @@ export interface RepositoryInfo {
   readonly ahead: number;
   readonly behind: number;
   readonly activeOperation?: ActiveGitOperation | null;
+  readonly remotes?: readonly string[];
 }

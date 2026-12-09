@@ -1,6 +1,7 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { GitAnvilApi } from '@shared/ipc/api';
 import { IPC_CHANNELS } from '@shared/ipc/channels';
+import type { RemoteProgressEventDto } from '@shared/ipc/schemas';
 
 const api: GitAnvilApi = {
   getInitialState: () => ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_GET_INITIAL_STATE),
@@ -19,6 +20,18 @@ const api: GitAnvilApi = {
   rebaseBranch: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_REBASE, req),
   cherryPickCommit: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_CHERRY_PICK, req),
   abortOperation: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_ABORT_OPERATION, req),
+  fetch: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_FETCH, req),
+  pull: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_PULL, req),
+  push: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_PUSH, req),
+  onRemoteProgress: (listener) => {
+    const wrapped = (_event: IpcRendererEvent, payload: RemoteProgressEventDto) => {
+      listener(payload);
+    };
+    ipcRenderer.on(IPC_CHANNELS.GIT_REMOTE_PROGRESS, wrapped);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.GIT_REMOTE_PROGRESS, wrapped);
+    };
+  },
   createChangelist: (req) => ipcRenderer.invoke(IPC_CHANNELS.CHANGELIST_CREATE, req),
   moveFileToChangelist: (req) => ipcRenderer.invoke(IPC_CHANNELS.CHANGELIST_MOVE_FILE, req),
   setActiveChangelist: (req) => ipcRenderer.invoke(IPC_CHANNELS.CHANGELIST_SET_ACTIVE, req),

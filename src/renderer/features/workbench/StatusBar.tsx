@@ -1,14 +1,21 @@
-import { GitBranch } from 'lucide-react';
-import type { RepositoryInfoDto } from '@shared/ipc/schemas';
+import { GitBranch, Loader2 } from 'lucide-react';
+import type { RemoteProgressEventDto, RepositoryInfoDto } from '@shared/ipc/schemas';
 
 interface StatusBarProps {
   repository: RepositoryInfoDto | null;
   changesCount: number;
   statusMessage: string;
+  remoteProgress?: RemoteProgressEventDto | null;
   appVersion: string;
 }
 
-export function StatusBar({ repository, changesCount, statusMessage, appVersion }: StatusBarProps) {
+export function StatusBar({
+  repository,
+  changesCount,
+  statusMessage,
+  remoteProgress,
+  appVersion,
+}: StatusBarProps) {
   return (
     <footer
       className="flex h-6 shrink-0 items-center justify-between border-t px-3 text-[11px]"
@@ -23,7 +30,20 @@ export function StatusBar({ repository, changesCount, statusMessage, appVersion 
           {repository?.path ?? 'No repository'}
         </span>
         <span style={{ color: 'var(--border-strong)' }}>|</span>
-        <span className="truncate">{statusMessage}</span>
+        {remoteProgress && !remoteProgress.finished ? (
+          <span
+            className="inline-flex items-center gap-1.5 truncate font-medium"
+            style={{ color: 'var(--accent)' }}
+          >
+            <Loader2 size={11} className="shrink-0 animate-spin" />
+            <span>
+              {remoteProgress.operation}: {remoteProgress.phase}
+              {remoteProgress.percent !== null ? ` (${remoteProgress.percent}%)` : ''}
+            </span>
+          </span>
+        ) : (
+          <span className="truncate">{statusMessage}</span>
+        )}
       </div>
 
       <div className="flex shrink-0 items-center gap-3">

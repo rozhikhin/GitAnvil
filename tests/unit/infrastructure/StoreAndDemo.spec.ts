@@ -205,4 +205,38 @@ describe('DemoRepositoryAdapter', () => {
     const abortRes = await adapter.abortOperation('demo://gitanvil', 'merge');
     expect(isOk(abortRes)).toBe(true);
   });
+
+  it('supports fetch, pull, push with progress and NON_FAST_FORWARD detection in Demo mode', async () => {
+    const adapter = new DemoRepositoryAdapter();
+    const events: Array<{ operation: string; finished: boolean }> = [];
+
+    const infoRes = await adapter.getRepositoryInfo('demo://gitanvil');
+    expect(isOk(infoRes) && infoRes.value.remotes).toEqual(['origin']);
+    expect(isOk(infoRes) && infoRes.value.behind).toBe(1);
+
+    // Pushing while behind > 0 without forceWithLease fails with NON_FAST_FORWARD
+    const rejectedPush = await adapter.push('demo://gitanvil', {}, (ev) =>
+      events.push({ operation: ev.operation, finished: ev.finished }),
+    );
+    expect(isErr(rejectedPush) && rejectedPush.error.code).toBe('NON_FAST_FORWARD');
+    expect(events.some((e) => e.operation === 'push' && e.finished)).toBe(true);
+
+    // Fetch succeeds and emits finished progress
+    const fetchRes = await adapter.fetch('demo://gitanvil', { prune: true }, (ev) =>
+      events.push({ operation: ev.operation, finished: ev.finished }),
+    );
+    expect(isOk(fetchRes)).toBe(true);
+
+    // Pull resolves behind -> 0, then push succeeds and clears ahead -> 0
+    const pullRes = await adapter.pull('demo://gitanvil', { strategy: 'merge' });
+    expect(isOk(pullRes)).toBe(true);
+    const infoAfterPull = await adapter.getRepositoryInfo('demo://gitanvil');
+    expect(isOk(infoAfterPull) && infoAfterPull.value.behind).toBe(0);
+
+    const pushRes = await adapter.push('demo://gitanvil', {});
+    expect(isOk(pushRes)).toBe(true);
+    const infoAfterPush = await adapter.getRepositoryInfo('demo://gitanvil');
+    expect(isOk(infoAfterPush) && infoAfterPush.value.ahead).toBe(0);
+    expect(isOk(infoAfterPush) && infoAfterPush.value.behind).toBe(0);
+  });
 });

@@ -21,6 +21,12 @@ import {
   type MergeBranchUseCaseInput,
   type RebaseBranchUseCaseInput,
 } from '@core/branches/application/IntegrateBranchUseCase';
+import {
+  RemoteSyncUseCase,
+  type FetchUseCaseInput,
+  type PullUseCaseInput,
+  type PushUseCaseInput,
+} from '@core/branches/application/RemoteSyncUseCase';
 import type { Changelist } from '@core/changes/domain/aggregates/ChangelistManager';
 import {
   CreateCommitUseCase,
@@ -50,10 +56,14 @@ import type {
   CommitChangesInput,
   CreateBranchInput,
   DeleteBranchInput,
+  FetchInput,
   GetFileDiffOptions,
   GitRepositoryPort,
   MergeBranchInput,
+  PullInput,
+  PushInput,
   RebaseBranchInput,
+  RemoteProgressCallback,
 } from '@core/repository/domain/ports/GitRepositoryPort';
 import type {
   RecentRepositoryRecord,
@@ -169,6 +179,30 @@ class RoutingGitRepositoryAdapter implements GitRepositoryPort {
   ): Promise<Result<BranchOperationOutcome, AppError>> {
     return this.resolve(repoPath).abortOperation(repoPath, operation);
   }
+
+  fetch(
+    repoPath: string,
+    input: FetchInput,
+    onProgress?: RemoteProgressCallback,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    return this.resolve(repoPath).fetch(repoPath, input, onProgress);
+  }
+
+  pull(
+    repoPath: string,
+    input: PullInput,
+    onProgress?: RemoteProgressCallback,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    return this.resolve(repoPath).pull(repoPath, input, onProgress);
+  }
+
+  push(
+    repoPath: string,
+    input: PushInput,
+    onProgress?: RemoteProgressCallback,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    return this.resolve(repoPath).push(repoPath, input, onProgress);
+  }
 }
 
 export interface AppContainer {
@@ -191,6 +225,18 @@ export interface AppContainer {
   cherryPickCommit(input: CherryPickUseCaseInput): Promise<Result<BranchOperationOutput, AppError>>;
   abortOperation(
     input: AbortOperationUseCaseInput,
+  ): Promise<Result<BranchOperationOutput, AppError>>;
+  fetch(
+    input: FetchUseCaseInput,
+    onProgress?: RemoteProgressCallback,
+  ): Promise<Result<BranchOperationOutput, AppError>>;
+  pull(
+    input: PullUseCaseInput,
+    onProgress?: RemoteProgressCallback,
+  ): Promise<Result<BranchOperationOutput, AppError>>;
+  push(
+    input: PushUseCaseInput,
+    onProgress?: RemoteProgressCallback,
   ): Promise<Result<BranchOperationOutput, AppError>>;
   createChangelist(repoPath: string, name: string): Promise<Result<Changelist[], AppError>>;
   moveFileToChangelist(
@@ -219,6 +265,7 @@ export function createAppContainer(workspaceFilePath: string, appVersion: string
   const createBranchUseCase = new CreateBranchUseCase(gitAdapter, getWorkspaceSnapshot);
   const deleteBranchUseCase = new DeleteBranchUseCase(gitAdapter, getWorkspaceSnapshot);
   const integrateBranchUseCase = new IntegrateBranchUseCase(gitAdapter, getWorkspaceSnapshot);
+  const remoteSyncUseCase = new RemoteSyncUseCase(gitAdapter, getWorkspaceSnapshot);
 
   async function openAndRecord(repoPath: string): Promise<Result<WorkspaceSnapshot, AppError>> {
     const snapshotRes = await getWorkspaceSnapshot.execute(repoPath);
@@ -325,6 +372,18 @@ export function createAppContainer(workspaceFilePath: string, appVersion: string
 
     abortOperation(input: AbortOperationUseCaseInput) {
       return integrateBranchUseCase.abortOperation(input);
+    },
+
+    fetch(input: FetchUseCaseInput, onProgress?: RemoteProgressCallback) {
+      return remoteSyncUseCase.fetch(input, onProgress);
+    },
+
+    pull(input: PullUseCaseInput, onProgress?: RemoteProgressCallback) {
+      return remoteSyncUseCase.pull(input, onProgress);
+    },
+
+    push(input: PushUseCaseInput, onProgress?: RemoteProgressCallback) {
+      return remoteSyncUseCase.push(input, onProgress);
     },
 
     createChangelist(repoPath: string, name: string) {

@@ -1,7 +1,10 @@
 import {
+  authError,
   branchNotMergedError,
   conflictError,
   dirtyWorkingTreeError,
+  nonFastForwardError,
+  remoteNotConfiguredError,
   type AppError,
 } from '@shared/kernel/errors';
 
@@ -24,6 +27,30 @@ const CONFLICT_PATTERNS = [
 ];
 
 const UNMERGED_PATTERN = /is not fully merged/i;
+
+const AUTH_PATTERNS = [
+  /could not read Username/i,
+  /Authentication failed/i,
+  /Permission denied \(publickey/i,
+  /returned error:\s*(?:401|403)/i,
+  /Invalid username or password/i,
+  /terminal prompts disabled/i,
+];
+
+const NON_FAST_FORWARD_PATTERNS = [
+  /\[rejected\].*\((?:non-fast-forward|fetch first|stale info)\)/i,
+  /failed to push some refs/i,
+  /Not possible to fast-forward/i,
+  /non-fast-forward updates were rejected/i,
+];
+
+const REMOTE_NOT_CONFIGURED_PATTERNS = [
+  /has no upstream branch/i,
+  /There is no tracking information for the current branch/i,
+  /No configured push destination/i,
+  /does not appear to be a git repository/i,
+  /No remote repository specified/i,
+];
 
 function extractConflictedFiles(raw: string): string[] {
   const files = new Set<string>();
@@ -53,6 +80,24 @@ export function classifyGitError(
 
   if (UNMERGED_PATTERN.test(rawText)) {
     return branchNotMergedError(context?.branchName ?? 'branch', error.details ?? error.message);
+  }
+
+  if (AUTH_PATTERNS.some((pattern) => pattern.test(rawText))) {
+    return authError(`Authentication failed during ${operation}`, error.details ?? error.message);
+  }
+
+  if (NON_FAST_FORWARD_PATTERNS.some((pattern) => pattern.test(rawText))) {
+    return nonFastForwardError(
+      `${operation} rejected: remote contains commits you do not have locally (non-fast-forward)`,
+      error.details ?? error.message,
+    );
+  }
+
+  if (REMOTE_NOT_CONFIGURED_PATTERNS.some((pattern) => pattern.test(rawText))) {
+    return remoteNotConfiguredError(
+      `No upstream or remote configured for ${operation}`,
+      error.details ?? error.message,
+    );
   }
 
   if (CONFLICT_PATTERNS.some((pattern) => pattern.test(rawText))) {
