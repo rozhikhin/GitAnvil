@@ -4,13 +4,23 @@ import type { Tag } from '@core/branches/domain/entities/Tag';
 import type { FileChange } from '@core/changes/domain/entities/FileChange';
 import type { FileDiff } from '@core/changes/domain/entities/FileDiff';
 import type { Commit, CommitDetails, CommitFilter } from '@core/history/domain/entities/Commit';
-import type { RepositoryInfo } from '@core/repository/domain/entities/RepositoryInfo';
 import type {
+  ActiveGitOperation,
+  RepositoryInfo,
+} from '@core/repository/domain/entities/RepositoryInfo';
+import type {
+  BranchOperationOutcome,
+  CheckoutInput,
+  CherryPickInput,
   CommitChangesInput,
+  CreateBranchInput,
+  DeleteBranchInput,
   GetFileDiffOptions,
   GitRepositoryPort,
+  MergeBranchInput,
+  RebaseBranchInput,
 } from '@core/repository/domain/ports/GitRepositoryPort';
-import { validationError, type AppError } from '@shared/kernel/errors';
+import { branchNotMergedError, validationError, type AppError } from '@shared/kernel/errors';
 import { err, ok, type Result } from '@shared/kernel/result';
 import { parseGitDiff } from '@infra/git/parsers/GitDiffParser';
 import {
@@ -27,7 +37,7 @@ import {
  * Stateful in-memory GitRepositoryPort seeded with rich Demo workspace data.
  */
 export class DemoRepositoryAdapter implements GitRepositoryPort {
-  private repoInfo: RepositoryInfo = { ...DEMO_REPOSITORY_INFO };
+  private repoInfo: RepositoryInfo = { ...DEMO_REPOSITORY_INFO, activeOperation: null };
   private branches: Branch[] = DEMO_BRANCHES.map((b) => ({ ...b }));
   private tags: Tag[] = DEMO_TAGS.map((t) => ({ ...t }));
   private commits: Commit[] = DEMO_COMMITS.map((c) => ({ ...c, refs: [...c.refs] }));
@@ -37,13 +47,14 @@ export class DemoRepositoryAdapter implements GitRepositoryPort {
     files: [...s.files],
   }));
   private commitCounter = 1;
+  private activeOperation: ActiveGitOperation | null = null;
 
   async isValidRepository(_repoPath: string): Promise<Result<boolean, AppError>> {
     return ok(true);
   }
 
   async getRepositoryInfo(_repoPath: string): Promise<Result<RepositoryInfo, AppError>> {
-    return ok({ ...this.repoInfo });
+    return ok({ ...this.repoInfo, activeOperation: this.activeOperation });
   }
 
   async getBranches(_repoPath: string): Promise<Result<Branch[], AppError>> {
@@ -173,17 +184,10 @@ export class DemoRepositoryAdapter implements GitRepositoryPort {
       return ok(head.hash);
     }
 
-    const prevHead = this.commits[0]?.hash;
-    const hexSuffix = (this.commitCounter++).toString(16).padStart(4, '0');
-    const newHash = `de00${hexSuffix}a1b2c3d4e5f60718293a4b5c6d7e8f90`;
+    const prevHead = this.repoInfo.headCommitHash ?? this.commits[0]?.hash;
+    const newHash = this.nextDemoHash();
 
-    // Move HEAD ref from previous commit to the new commit
-    const currentBranchName = this.repoInfo.currentBranch ?? 'feature/dag-renderer';
-    this.commits = this.commits.map((c) => ({
-      ...c,
-      refs: c.refs.filter((r) => !(r.kind === 'head' && r.name === currentBranchName)),
-    }));
-
+    const currentBranchName = this.repoInfo.currentBranch;
     const newCommit: Commit = {
       hash: newHash,
       shortHash: newHash.slice(0, 7),
@@ -193,19 +197,353 @@ export class DemoRepositoryAdapter implements GitRepositoryPort {
       authoredAt: new Date().toISOString(),
       subject,
       body,
-      refs: [{ name: currentBranchName, kind: 'head' }],
+      refs: [],
     };
 
     this.commits = [newCommit, ...this.commits];
+    this.moveHeadPointer(newHash, currentBranchName, this.repoInfo.isDetachedHead);
     this.repoInfo = {
       ...this.repoInfo,
-      headCommitHash: newHash,
       ahead: this.repoInfo.ahead + 1,
     };
 
     this.workingTreeChanges = this.workingTreeChanges.filter((f) => !committedSet.has(f.path));
 
     return ok(newHash);
+  }
+
+  async checkout(
+    _repoPath: string,
+    input: CheckoutInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    if (input.kind === 'commit') {
+      const targetCommit = this.findCommitByHashOrPrefix(input.target);
+      if (!targetCommit) {
+        return err(validationError(`Demo commit not found: ${input.target}`));
+      }
+      this.moveHeadPointer(targetCommit.hash, null, true);
+      return ok({ summary: `Checked out commit ${targetCommit.shortHash} (detached HEAD)` });
+    }
+
+    if (input.kind === 'remote-branch') {
+      const remoteBranch = this.branches.find(
+        (b) => b.kind === 'remote' && b.name === input.target,
+      );
+      if (!remoteBranch) {
+        return err(validationError(`Demo remote branch not found: ${input.target}`));
+      }
+      const slashIndex = remoteBranch.name.indexOf('/');
+      const localName =
+        slashIndex > 0 ? remoteBranch.name.slice(slashIndex + 1) : remoteBranch.name;
+
+      let localBranch = this.branches.find((b) => b.kind === 'local' && b.name === localName);
+      const targetCommit = this.findCommitByHashOrPrefix(remoteBranch.lastCommitHash);
+      const targetHash = targetCommit?.hash ?? this.repoInfo.headCommitHash ?? '';
+
+      if (!localBranch) {
+        localBranch = {
+          name: localName,
+          fullName: `refs/heads/${localName}`,
+          kind: 'local',
+          isHead: true,
+          upstream: remoteBranch.name,
+          ahead: 0,
+          behind: 0,
+          lastCommitHash: targetHash.slice(0, 7),
+          isFavorite: false,
+        };
+        this.branches = [localBranch, ...this.branches];
+      }
+      this.moveHeadPointer(targetHash, localName, false);
+      return ok({ summary: `Checked out tracking branch ${localName}` });
+    }
+
+    const branch = this.branches.find((b) => b.kind === 'local' && b.name === input.target);
+    if (!branch) {
+      return err(validationError(`Demo branch not found: ${input.target}`));
+    }
+    const targetCommit = this.findCommitByHashOrPrefix(branch.lastCommitHash);
+    const targetHash = targetCommit?.hash ?? this.repoInfo.headCommitHash ?? '';
+    this.moveHeadPointer(targetHash, branch.name, false);
+    return ok({ summary: `Switched to branch ${branch.name}` });
+  }
+
+  async createBranch(
+    _repoPath: string,
+    input: CreateBranchInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    if (this.branches.some((b) => b.kind === 'local' && b.name === input.name)) {
+      return err(validationError(`Local branch '${input.name}' already exists`));
+    }
+
+    const startCommit = input.startPoint
+      ? this.resolveRefToCommit(input.startPoint)
+      : this.findCommitByHashOrPrefix(this.repoInfo.headCommitHash ?? '');
+
+    if (!startCommit) {
+      return err(validationError(`Invalid demo start point: ${input.startPoint ?? 'HEAD'}`));
+    }
+
+    const newBranch: Branch = {
+      name: input.name,
+      fullName: `refs/heads/${input.name}`,
+      kind: 'local',
+      isHead: input.checkout,
+      upstream: null,
+      ahead: 0,
+      behind: 0,
+      lastCommitHash: startCommit.shortHash,
+      isFavorite: false,
+    };
+
+    this.branches = [newBranch, ...this.branches];
+    if (input.checkout) {
+      this.moveHeadPointer(startCommit.hash, input.name, false);
+    } else {
+      this.syncCommitRefs();
+    }
+
+    return ok({
+      summary: input.checkout
+        ? `Created and checked out branch ${input.name}`
+        : `Created branch ${input.name}`,
+    });
+  }
+
+  async deleteBranch(
+    _repoPath: string,
+    input: DeleteBranchInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const branch = this.branches.find((b) => b.kind === 'local' && b.name === input.name);
+    if (!branch) {
+      return err(validationError(`Branch '${input.name}' does not exist`));
+    }
+    if (!this.repoInfo.isDetachedHead && this.repoInfo.currentBranch === input.name) {
+      return err(validationError(`Cannot delete current HEAD branch '${input.name}'`));
+    }
+
+    if (!input.force) {
+      const headReachable = this.collectReachableHashes('HEAD');
+      const branchTip = this.findCommitByHashOrPrefix(branch.lastCommitHash);
+      if (branchTip && headReachable && !headReachable.has(branchTip.hash)) {
+        return err(branchNotMergedError(input.name));
+      }
+    }
+
+    this.branches = this.branches.filter((b) => !(b.kind === 'local' && b.name === input.name));
+    this.syncCommitRefs();
+    return ok({ summary: `Deleted branch ${input.name}` });
+  }
+
+  async mergeBranch(
+    _repoPath: string,
+    input: MergeBranchInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const sourceCommit = this.resolveRefToCommit(input.sourceBranch);
+    const headCommit = this.findCommitByHashOrPrefix(this.repoInfo.headCommitHash ?? '');
+    if (!sourceCommit || !headCommit) {
+      return err(validationError(`Branch not found: ${input.sourceBranch}`));
+    }
+
+    const headReachable = this.collectReachableHashes('HEAD');
+    if (headReachable?.has(sourceCommit.hash)) {
+      return ok({ summary: `Already up to date with ${input.sourceBranch}` });
+    }
+
+    const sourceReachable = this.collectReachableHashes(input.sourceBranch);
+    if (!input.noFastForward && sourceReachable?.has(headCommit.hash)) {
+      this.moveHeadPointer(
+        sourceCommit.hash,
+        this.repoInfo.currentBranch,
+        this.repoInfo.isDetachedHead,
+      );
+      return ok({ summary: `Fast-forwarded to ${input.sourceBranch}` });
+    }
+
+    const newHash = this.nextDemoHash();
+    const targetName = this.repoInfo.currentBranch ?? 'HEAD';
+    const mergeCommit: Commit = {
+      hash: newHash,
+      shortHash: newHash.slice(0, 7),
+      parentHashes: [headCommit.hash, sourceCommit.hash],
+      authorName: 'You (Demo User)',
+      authorEmail: 'you@gitanvil.dev',
+      authoredAt: new Date().toISOString(),
+      subject: `Merge branch '${input.sourceBranch}' into ${targetName}`,
+      body: '',
+      refs: [],
+    };
+    this.commits = [mergeCommit, ...this.commits];
+    this.moveHeadPointer(newHash, this.repoInfo.currentBranch, this.repoInfo.isDetachedHead);
+    return ok({ summary: `Merged ${input.sourceBranch}` });
+  }
+
+  async rebaseBranch(
+    _repoPath: string,
+    input: RebaseBranchInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const ontoCommit = this.resolveRefToCommit(input.ontoBranch);
+    const currentBranch = this.repoInfo.currentBranch;
+    if (!ontoCommit || !currentBranch) {
+      return err(validationError(`Cannot rebase onto ${input.ontoBranch}`));
+    }
+
+    const ontoReachable = this.collectReachableHashes(input.ontoBranch) ?? new Set<string>();
+    const branchReachable = this.collectReachableHashes(currentBranch) ?? new Set<string>();
+    const uniqueCommits = this.commits
+      .filter(
+        (c) =>
+          branchReachable.has(c.hash) && !ontoReachable.has(c.hash) && c.parentHashes.length <= 1,
+      )
+      .reverse();
+
+    let baseHash = ontoCommit.hash;
+    for (const orig of uniqueCommits) {
+      const rebasedHash = this.nextDemoHash();
+      const rebased: Commit = {
+        ...orig,
+        hash: rebasedHash,
+        shortHash: rebasedHash.slice(0, 7),
+        parentHashes: [baseHash],
+        authoredAt: new Date().toISOString(),
+        refs: [],
+      };
+      this.commits = [rebased, ...this.commits];
+      baseHash = rebasedHash;
+    }
+
+    this.moveHeadPointer(baseHash, currentBranch, false);
+    return ok({ summary: `Rebased ${currentBranch} onto ${input.ontoBranch}` });
+  }
+
+  async cherryPickCommit(
+    _repoPath: string,
+    input: CherryPickInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const source = this.findCommitByHashOrPrefix(input.commitHash);
+    if (!source) {
+      return err(validationError(`Demo commit not found: ${input.commitHash}`));
+    }
+    const prevHead = this.repoInfo.headCommitHash ?? this.commits[0]?.hash;
+    const newHash = this.nextDemoHash();
+    const picked: Commit = {
+      hash: newHash,
+      shortHash: newHash.slice(0, 7),
+      parentHashes: prevHead ? [prevHead] : [],
+      authorName: source.authorName,
+      authorEmail: source.authorEmail,
+      authoredAt: new Date().toISOString(),
+      subject: source.subject,
+      body: source.body,
+      refs: [],
+    };
+
+    this.commits = [picked, ...this.commits];
+    this.moveHeadPointer(newHash, this.repoInfo.currentBranch, this.repoInfo.isDetachedHead);
+    return ok({ summary: `Cherry-picked ${source.shortHash}` });
+  }
+
+  async abortOperation(
+    _repoPath: string,
+    operation: ActiveGitOperation,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    this.activeOperation = null;
+    return ok({ summary: `Aborted ${operation}` });
+  }
+
+  private nextDemoHash(): string {
+    const hexSuffix = (this.commitCounter++).toString(16).padStart(4, '0');
+    return `de00${hexSuffix}a1b2c3d4e5f60718293a4b5c6d7e8f90`;
+  }
+
+  private findCommitByHashOrPrefix(hashOrPrefix: string): Commit | undefined {
+    const q = hashOrPrefix.trim().toLowerCase();
+    if (!q) return undefined;
+    return this.commits.find(
+      (c) => c.hash.toLowerCase() === q || c.hash.toLowerCase().startsWith(q),
+    );
+  }
+
+  private resolveRefToCommit(ref: string): Commit | undefined {
+    if (ref === 'HEAD') {
+      return this.findCommitByHashOrPrefix(this.repoInfo.headCommitHash ?? '');
+    }
+    const branchMeta = this.branches.find((b) => b.name === ref || b.fullName === ref);
+    if (branchMeta) {
+      return this.findCommitByHashOrPrefix(branchMeta.lastCommitHash);
+    }
+    return this.findCommitByHashOrPrefix(ref);
+  }
+
+  private moveHeadPointer(
+    targetHash: string,
+    branchName: string | null,
+    isDetachedHead: boolean,
+  ): void {
+    this.branches = this.branches.map((b) => {
+      if (b.kind !== 'local') return b;
+      const isCurrent = !isDetachedHead && branchName !== null && b.name === branchName;
+      return {
+        ...b,
+        isHead: isCurrent,
+        lastCommitHash: isCurrent ? targetHash.slice(0, 7) : b.lastCommitHash,
+      };
+    });
+
+    const activeBranch = branchName
+      ? this.branches.find((b) => b.kind === 'local' && b.name === branchName)
+      : undefined;
+
+    this.repoInfo = {
+      ...this.repoInfo,
+      currentBranch: isDetachedHead ? null : branchName,
+      headCommitHash: targetHash,
+      isDetachedHead,
+      ahead: activeBranch?.ahead ?? 0,
+      behind: activeBranch?.behind ?? 0,
+      activeOperation: this.activeOperation,
+    };
+
+    this.syncCommitRefs();
+  }
+
+  private syncCommitRefs(): void {
+    const tagByHash = new Map<string, string[]>();
+    for (const t of this.tags) {
+      const target = this.findCommitByHashOrPrefix(t.targetHash);
+      if (target) {
+        const arr = tagByHash.get(target.hash) ?? [];
+        arr.push(t.name);
+        tagByHash.set(target.hash, arr);
+      }
+    }
+
+    this.commits = this.commits.map((commit) => {
+      const refs: Commit['refs'][number][] = [];
+      const isHeadCommit = commit.hash === this.repoInfo.headCommitHash;
+
+      if (isHeadCommit && this.repoInfo.isDetachedHead) {
+        refs.push({ name: 'HEAD', kind: 'head' });
+      }
+
+      for (const b of this.branches) {
+        const tip = this.findCommitByHashOrPrefix(b.lastCommitHash);
+        if (tip?.hash !== commit.hash) continue;
+        if (b.kind === 'local') {
+          const isActiveHead =
+            !this.repoInfo.isDetachedHead && this.repoInfo.currentBranch === b.name;
+          refs.push({ name: b.name, kind: isActiveHead ? 'head' : 'local-branch' });
+        } else {
+          refs.push({ name: b.name, kind: 'remote-branch' });
+        }
+      }
+
+      for (const tagName of tagByHash.get(commit.hash) ?? []) {
+        refs.push({ name: tagName, kind: 'tag' });
+      }
+
+      return { ...commit, refs };
+    });
   }
 
   private collectReachableHashes(targetBranch: string): Set<string> | null {

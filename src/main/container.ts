@@ -1,6 +1,26 @@
 import type { Branch } from '@core/branches/domain/entities/Branch';
 import type { ShelfEntry } from '@core/branches/domain/entities/ShelfEntry';
 import type { Tag } from '@core/branches/domain/entities/Tag';
+import type { BranchOperationOutput } from '@core/branches/application/BranchOperationOutput';
+import {
+  CheckoutUseCase,
+  type CheckoutUseCaseInput,
+} from '@core/branches/application/CheckoutUseCase';
+import {
+  CreateBranchUseCase,
+  type CreateBranchUseCaseInput,
+} from '@core/branches/application/CreateBranchUseCase';
+import {
+  DeleteBranchUseCase,
+  type DeleteBranchUseCaseInput,
+} from '@core/branches/application/DeleteBranchUseCase';
+import {
+  IntegrateBranchUseCase,
+  type AbortOperationUseCaseInput,
+  type CherryPickUseCaseInput,
+  type MergeBranchUseCaseInput,
+  type RebaseBranchUseCaseInput,
+} from '@core/branches/application/IntegrateBranchUseCase';
 import type { Changelist } from '@core/changes/domain/aggregates/ChangelistManager';
 import {
   CreateCommitUseCase,
@@ -19,11 +39,21 @@ import {
   GetWorkspaceSnapshotUseCase,
   type WorkspaceSnapshot,
 } from '@core/repository/application/GetWorkspaceSnapshotUseCase';
-import type { RepositoryInfo } from '@core/repository/domain/entities/RepositoryInfo';
 import type {
+  ActiveGitOperation,
+  RepositoryInfo,
+} from '@core/repository/domain/entities/RepositoryInfo';
+import type {
+  BranchOperationOutcome,
+  CheckoutInput,
+  CherryPickInput,
   CommitChangesInput,
+  CreateBranchInput,
+  DeleteBranchInput,
   GetFileDiffOptions,
   GitRepositoryPort,
+  MergeBranchInput,
+  RebaseBranchInput,
 } from '@core/repository/domain/ports/GitRepositoryPort';
 import type {
   RecentRepositoryRecord,
@@ -90,6 +120,55 @@ class RoutingGitRepositoryAdapter implements GitRepositoryPort {
   commitChanges(repoPath: string, input: CommitChangesInput): Promise<Result<string, AppError>> {
     return this.resolve(repoPath).commitChanges(repoPath, input);
   }
+
+  checkout(
+    repoPath: string,
+    input: CheckoutInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    return this.resolve(repoPath).checkout(repoPath, input);
+  }
+
+  createBranch(
+    repoPath: string,
+    input: CreateBranchInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    return this.resolve(repoPath).createBranch(repoPath, input);
+  }
+
+  deleteBranch(
+    repoPath: string,
+    input: DeleteBranchInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    return this.resolve(repoPath).deleteBranch(repoPath, input);
+  }
+
+  mergeBranch(
+    repoPath: string,
+    input: MergeBranchInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    return this.resolve(repoPath).mergeBranch(repoPath, input);
+  }
+
+  rebaseBranch(
+    repoPath: string,
+    input: RebaseBranchInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    return this.resolve(repoPath).rebaseBranch(repoPath, input);
+  }
+
+  cherryPickCommit(
+    repoPath: string,
+    input: CherryPickInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    return this.resolve(repoPath).cherryPickCommit(repoPath, input);
+  }
+
+  abortOperation(
+    repoPath: string,
+    operation: ActiveGitOperation,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    return this.resolve(repoPath).abortOperation(repoPath, operation);
+  }
 }
 
 export interface AppContainer {
@@ -104,6 +183,15 @@ export interface AppContainer {
   getCommitDetails(repoPath: string, commitHash: string): Promise<Result<CommitDetails, AppError>>;
   getFileDiff(input: GetFileDiffInput): Promise<Result<FileDiff, AppError>>;
   commitChanges(input: CreateCommitInput): Promise<Result<CreateCommitOutput, AppError>>;
+  checkout(input: CheckoutUseCaseInput): Promise<Result<BranchOperationOutput, AppError>>;
+  createBranch(input: CreateBranchUseCaseInput): Promise<Result<BranchOperationOutput, AppError>>;
+  deleteBranch(input: DeleteBranchUseCaseInput): Promise<Result<BranchOperationOutput, AppError>>;
+  mergeBranch(input: MergeBranchUseCaseInput): Promise<Result<BranchOperationOutput, AppError>>;
+  rebaseBranch(input: RebaseBranchUseCaseInput): Promise<Result<BranchOperationOutput, AppError>>;
+  cherryPickCommit(input: CherryPickUseCaseInput): Promise<Result<BranchOperationOutput, AppError>>;
+  abortOperation(
+    input: AbortOperationUseCaseInput,
+  ): Promise<Result<BranchOperationOutput, AppError>>;
   createChangelist(repoPath: string, name: string): Promise<Result<Changelist[], AppError>>;
   moveFileToChangelist(
     repoPath: string,
@@ -127,6 +215,10 @@ export function createAppContainer(workspaceFilePath: string, appVersion: string
   const getFileDiffUseCase = new GetFileDiffUseCase(gitAdapter);
   const createCommitUseCase = new CreateCommitUseCase(gitAdapter, getWorkspaceSnapshot);
   const manageChangelistUseCase = new ManageChangelistUseCase(gitAdapter, store);
+  const checkoutUseCase = new CheckoutUseCase(gitAdapter, getWorkspaceSnapshot);
+  const createBranchUseCase = new CreateBranchUseCase(gitAdapter, getWorkspaceSnapshot);
+  const deleteBranchUseCase = new DeleteBranchUseCase(gitAdapter, getWorkspaceSnapshot);
+  const integrateBranchUseCase = new IntegrateBranchUseCase(gitAdapter, getWorkspaceSnapshot);
 
   async function openAndRecord(repoPath: string): Promise<Result<WorkspaceSnapshot, AppError>> {
     const snapshotRes = await getWorkspaceSnapshot.execute(repoPath);
@@ -205,6 +297,34 @@ export function createAppContainer(workspaceFilePath: string, appVersion: string
 
     commitChanges(input: CreateCommitInput) {
       return createCommitUseCase.execute(input);
+    },
+
+    checkout(input: CheckoutUseCaseInput) {
+      return checkoutUseCase.execute(input);
+    },
+
+    createBranch(input: CreateBranchUseCaseInput) {
+      return createBranchUseCase.execute(input);
+    },
+
+    deleteBranch(input: DeleteBranchUseCaseInput) {
+      return deleteBranchUseCase.execute(input);
+    },
+
+    mergeBranch(input: MergeBranchUseCaseInput) {
+      return integrateBranchUseCase.merge(input);
+    },
+
+    rebaseBranch(input: RebaseBranchUseCaseInput) {
+      return integrateBranchUseCase.rebase(input);
+    },
+
+    cherryPickCommit(input: CherryPickUseCaseInput) {
+      return integrateBranchUseCase.cherryPick(input);
+    },
+
+    abortOperation(input: AbortOperationUseCaseInput) {
+      return integrateBranchUseCase.abortOperation(input);
     },
 
     createChangelist(repoPath: string, name: string) {

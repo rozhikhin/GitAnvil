@@ -22,6 +22,9 @@ export const CommitRefSchema = z.object({
 });
 export type CommitRefDto = z.infer<typeof CommitRefSchema>;
 
+export const ActiveGitOperationSchema = z.enum(['merge', 'rebase', 'cherry-pick']);
+export type ActiveGitOperationDto = z.infer<typeof ActiveGitOperationSchema>;
+
 export const RepositoryInfoSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -32,6 +35,7 @@ export const RepositoryInfoSchema = z.object({
   isDetachedHead: z.boolean(),
   ahead: z.number().int().nonnegative(),
   behind: z.number().int().nonnegative(),
+  activeOperation: ActiveGitOperationSchema.nullable().optional(),
 });
 export type RepositoryInfoDto = z.infer<typeof RepositoryInfoSchema>;
 
@@ -280,3 +284,59 @@ export const SetThemeRequestSchema = z.object({
   theme: ThemeModeSchema,
 });
 export type SetThemeRequestDto = z.infer<typeof SetThemeRequestSchema>;
+
+export const CheckoutKindSchema = z.enum(['branch', 'remote-branch', 'commit']);
+export type CheckoutKindDto = z.infer<typeof CheckoutKindSchema>;
+
+export const CheckoutRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  target: z.string().trim().min(1, 'Checkout target is required'),
+  kind: CheckoutKindSchema.optional(),
+});
+export type CheckoutRequestDto = z.infer<typeof CheckoutRequestSchema>;
+
+export const CreateBranchRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  name: z.string().trim().min(1, 'Branch name must not be empty'),
+  startPoint: z.string().trim().min(1).optional(),
+  checkout: z.boolean().default(true),
+});
+export type CreateBranchRequestDto = z.infer<typeof CreateBranchRequestSchema>;
+
+export const DeleteBranchRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  name: z.string().trim().min(1, 'Branch name must not be empty'),
+  force: z.boolean().default(false),
+});
+export type DeleteBranchRequestDto = z.infer<typeof DeleteBranchRequestSchema>;
+
+export const MergeBranchRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  sourceBranch: z.string().trim().min(1, 'Source branch is required'),
+  noFastForward: z.boolean().optional(),
+});
+export type MergeBranchRequestDto = z.infer<typeof MergeBranchRequestSchema>;
+
+export const RebaseBranchRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  ontoBranch: z.string().trim().min(1, 'Target branch is required'),
+});
+export type RebaseBranchRequestDto = z.infer<typeof RebaseBranchRequestSchema>;
+
+export const CherryPickRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  commitHash: z.string().trim().min(4, 'Commit hash is required'),
+});
+export type CherryPickRequestDto = z.infer<typeof CherryPickRequestSchema>;
+
+export const AbortOperationRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  operation: ActiveGitOperationSchema,
+});
+export type AbortOperationRequestDto = z.infer<typeof AbortOperationRequestSchema>;
+
+export const BranchOperationResultSchema = z.object({
+  summary: z.string(),
+  snapshot: WorkspaceSnapshotSchema,
+});
+export type BranchOperationResultDto = z.infer<typeof BranchOperationResultSchema>;

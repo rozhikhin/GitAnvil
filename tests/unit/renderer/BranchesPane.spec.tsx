@@ -96,4 +96,48 @@ describe('BranchesPane', () => {
     await user.click(screen.getByRole('button', { name: /All/i }));
     expect(onSelectBranch).toHaveBeenCalledWith(undefined);
   });
+
+  it('opens New Branch trigger and branch action menu (Checkout, Merge, Rebase, Delete)', async () => {
+    const user = userEvent.setup();
+    const onOpenNewBranch = vi.fn();
+    const onCheckoutBranch = vi.fn();
+    const onMergeBranch = vi.fn();
+    const onRebaseBranch = vi.fn();
+    const onRequestDeleteBranch = vi.fn();
+
+    render(
+      <BranchesPane
+        repository={repository}
+        branches={branches}
+        tags={tags}
+        onSelectBranch={vi.fn()}
+        onOpenNewBranch={onOpenNewBranch}
+        onCheckoutBranch={onCheckoutBranch}
+        onMergeBranch={onMergeBranch}
+        onRebaseBranch={onRebaseBranch}
+        onRequestDeleteBranch={onRequestDeleteBranch}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'New branch' }));
+    expect(onOpenNewBranch).toHaveBeenCalledWith(undefined);
+
+    await user.click(screen.getByRole('button', { name: 'Actions for main' }));
+    expect(screen.getByRole('menu', { name: 'Branch actions for main' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('menuitem', { name: /Checkout/i }));
+    expect(onCheckoutBranch).toHaveBeenCalledWith(branches[1]);
+
+    await user.click(screen.getByRole('button', { name: 'Actions for main' }));
+    await user.click(screen.getByRole('menuitem', { name: /Merge into/i }));
+    expect(onMergeBranch).toHaveBeenCalledWith(branches[1]);
+
+    await user.click(screen.getByRole('button', { name: 'Actions for main' }));
+    await user.click(screen.getByRole('menuitem', { name: /Rebase .* onto main/i }));
+    expect(onRebaseBranch).toHaveBeenCalledWith(branches[1]);
+
+    await user.click(screen.getByRole('button', { name: 'Actions for main' }));
+    await user.click(screen.getByRole('menuitem', { name: /Delete/i }));
+    expect(onRequestDeleteBranch).toHaveBeenCalledWith(branches[1]);
+  });
 });

@@ -62,7 +62,7 @@ Dependency direction is strictly enforced via `no-restricted-imports` in [eslint
 
 1. **`repository`** (`src/core/repository/`):
    - Value Objects: `RepoPath` (normalizes POSIX, Windows drive roots `C:\`/`C:/`, UNC shares `\\server\share`, and `demo://gitanvil`).
-   - Entities & Ports: `RepositoryInfo`, `GitRepositoryPort`, `WorkspaceStorePort`.
+   - Entities & Ports: `RepositoryInfo` (including `activeOperation`: `'merge' | 'rebase' | 'cherry-pick' | null`), `GitRepositoryPort`, `WorkspaceStorePort`.
    - Use Case: `GetWorkspaceSnapshotUseCase`.
 2. **`history`** (`src/core/history/`):
    - Value Objects & Entities: `CommitHash`, `Commit`, `CommitDetails`, `CommitFilter`.
@@ -73,14 +73,16 @@ Dependency direction is strictly enforced via `no-restricted-imports` in [eslint
    - Aggregate: `ChangelistManager` (enforces `Default Changelist` invariant, unique file membership, active changelist targeting, safe deletion with file reassignment).
    - Use Cases: `CreateCommitUseCase` (supports normal commits, `amend` with file changes, and message-only `amend` without resetting staged paths), `GetFileDiffUseCase` (supports working tree, commit-parent, and `stashRef` diff inspection), `ManageChangelistUseCase`.
 4. **`branches`** (`src/core/branches/`):
-   - Value Objects & Entities: `BranchRef`, `Branch`, `Tag`, `ShelfEntry`.
+   - Value Objects & Entities: `BranchRef` (strict ref validation including leading `-` / trailing `.` / control-char guards), `Branch`, `Tag`, `ShelfEntry`.
+   - Use Cases: `CheckoutUseCase` (local branch, remote tracking branch, detached commit), `CreateBranchUseCase` (optional `startPoint` and `checkout` flag), `DeleteBranchUseCase` (active `HEAD` protection, safe `-d` vs force `-D`), and `IntegrateBranchUseCase` (`merge`, `rebase`, `cherryPick`, `abortOperation`).
 
 ## 4. Renderer Workbench & Security / Cross-Platform Guarantees (Linux & Windows)
 
 - **Isolated Tool Diff State & Race Protection (`src/renderer/state/useWorkspaceStore.ts`)**: `GitLogView` (`logDiff`, default `'unified'`), `CommitPanel` (`commitDiff`, default `'side-by-side'`), and `ShelfPanel` (`shelfDiff`, default `'unified'`) maintain independent diff previews, file selections, and view modes guarded by monotonic sequence counters (`snapshotSeq`, `detailsSeq`, `logDiffSeq`, `commitDiffSeq`, `shelfDiffSeq`) to prevent stale async IPC responses from overwriting newer selections.
+- **Branch & Integration Workflows (`src/renderer/`)**: `BranchesPane` provides branch action menus (`Checkout`, `New Branch from...`, `Merge`, `Rebase`, `Delete`), `CreateBranchDialog` / `DeleteBranchDialog` handle branch creation and `-D` escalation on `BRANCH_NOT_MERGED`, `CommitDetailsPane` & `GitLogView` context menus expose commit-level `Checkout`, `New Branch`, and `Cherry-Pick`, `CommandPalette` surfaces Git branch/abort actions, and `App` renders an in-progress operation banner with `Abort`.
 - **Workbench UX (`src/renderer/`)**: Virtualized Git Log table via `@tanstack/react-virtual` (`GitLogView`), interactive `SplitHandle` resizable panes (`BranchesPane`, `GitLogView` details/diff splits, `CommitPanel`, `ShelfPanel`), filename-first `FilePathLabel`, layout-independent `e.code` shortcuts (`KeyK`, `Digit9`, `Digit0`), dynamic `document.title` (`<Repo> [<Branch>] — GitAnvil`), and WAI-ARIA roles + `:focus-visible` outlines.
 - **Process Isolation & Startup**: `BrowserWindow` reads the persisted theme from `JsonWorkspaceStore` before creation to match initial `backgroundColor` (`#F7F8FA` light vs `#1E1F22` dark), and runs with `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, navigation blocking, and Zod validation on every IPC payload (`src/main/ipc/registerHandlers.ts`).
-- **Git Execution Safety**: `GitCliRunner` executes `git` via `node:child_process.execFile` (`shell: false`), prepends `-c core.quotepath=false -c i18n.logOutputEncoding=UTF-8`, uses `--` before user-controlled file paths, and falls back to standard Git for Windows installation paths on `ENOENT`.
+- **Git Execution Safety & Error Classification**: `GitCliRunner` executes `git` via `node:child_process.execFile` (`shell: false`), sets `GIT_TERMINAL_PROMPT=0`, `GIT_EDITOR=true`, `LC_ALL=C`, prepends `-c core.quotepath=false -c i18n.logOutputEncoding=UTF-8`, uses `--` before user-controlled file paths, combines `stderr` + `stdout` on failure, and falls back to standard Git for Windows installation paths on `ENOENT`. `GitErrorClassifier` maps deterministic Git output into typed `DIRTY_WORKING_TREE`, `BRANCH_NOT_MERGED`, `CONFLICT_ERROR` (with conflicted file paths), and `GIT_COMMAND_ERROR` codes, while `GitCliAdapter` detects `activeOperation` cross-platform via `git rev-parse --git-path`.
 - **OS-Independent Untracked Diffs & Packaging**: `GitCliAdapter` avoids POSIX `/dev/null` by reading untracked files via `node:fs/promises` with repository path-containment checks, CRLF normalization, and NUL-byte binary detection. `electron-builder.yml` includes `linux.desktop.entry` (`StartupWMClass: gitanvil`) for desktop/AppImage integration alongside NSIS/Portable Windows targets.
 
 ## 5. Architecture Decision Records

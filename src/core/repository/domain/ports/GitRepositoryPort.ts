@@ -6,7 +6,7 @@ import type { FileDiff } from '@core/changes/domain/entities/FileDiff';
 import type { Commit, CommitDetails, CommitFilter } from '@core/history/domain/entities/Commit';
 import type { AppError } from '@shared/kernel/errors';
 import type { Result } from '@shared/kernel/result';
-import type { RepositoryInfo } from '../entities/RepositoryInfo';
+import type { ActiveGitOperation, RepositoryInfo } from '../entities/RepositoryInfo';
 
 export interface GetFileDiffOptions {
   readonly commitHash?: string;
@@ -18,6 +18,41 @@ export interface CommitChangesInput {
   readonly message: string;
   readonly paths: readonly string[];
   readonly amend?: boolean;
+}
+
+export type CheckoutKind = 'branch' | 'remote-branch' | 'commit';
+
+export interface CheckoutInput {
+  readonly target: string;
+  readonly kind?: CheckoutKind;
+}
+
+export interface CreateBranchInput {
+  readonly name: string;
+  readonly startPoint?: string;
+  readonly checkout: boolean;
+}
+
+export interface DeleteBranchInput {
+  readonly name: string;
+  readonly force: boolean;
+}
+
+export interface MergeBranchInput {
+  readonly sourceBranch: string;
+  readonly noFastForward?: boolean;
+}
+
+export interface RebaseBranchInput {
+  readonly ontoBranch: string;
+}
+
+export interface CherryPickInput {
+  readonly commitHash: string;
+}
+
+export interface BranchOperationOutcome {
+  readonly summary: string;
 }
 
 /**
@@ -38,4 +73,32 @@ export interface GitRepositoryPort {
   ): Promise<Result<FileDiff, AppError>>;
   getShelfEntries(repoPath: string): Promise<Result<ShelfEntry[], AppError>>;
   commitChanges(repoPath: string, input: CommitChangesInput): Promise<Result<string, AppError>>;
+  checkout(
+    repoPath: string,
+    input: CheckoutInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>>;
+  createBranch(
+    repoPath: string,
+    input: CreateBranchInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>>;
+  deleteBranch(
+    repoPath: string,
+    input: DeleteBranchInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>>;
+  mergeBranch(
+    repoPath: string,
+    input: MergeBranchInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>>;
+  rebaseBranch(
+    repoPath: string,
+    input: RebaseBranchInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>>;
+  cherryPickCommit(
+    repoPath: string,
+    input: CherryPickInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>>;
+  abortOperation(
+    repoPath: string,
+    operation: ActiveGitOperation,
+  ): Promise<Result<BranchOperationOutcome, AppError>>;
 }

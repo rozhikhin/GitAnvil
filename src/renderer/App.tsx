@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, X } from 'lucide-react';
+import { CreateBranchDialog, DeleteBranchDialog } from './components/BranchDialog';
 import { CommandPalette } from './components/CommandPalette';
 import { SplitHandle } from './components/SplitHandle';
 import { BranchesPane } from './features/branches/BranchesPane';
@@ -57,11 +58,23 @@ export function App() {
     setActiveChangelist,
     deleteChangelist,
     commitChanges,
+    checkout,
+    createBranch,
+    deleteBranch,
+    mergeBranch,
+    rebaseBranch,
+    cherryPickCommit,
+    abortOperation,
     setCommandPaletteOpen,
     clearError,
   } = useWorkspaceStore();
 
   const [branchesWidth, setBranchesWidth] = useState(240);
+  const [newBranchDialog, setNewBranchDialog] = useState<{
+    open: boolean;
+    startPoint?: string;
+  }>({ open: false });
+  const [deleteBranchTarget, setDeleteBranchTarget] = useState<string | null>(null);
 
   useEffect(() => {
     void initialize();
@@ -130,6 +143,48 @@ export function App() {
         onOpenCommandPalette={() => setCommandPaletteOpen(true)}
       />
 
+      {repository?.activeOperation && (
+        <div
+          role="status"
+          className="flex items-center justify-between border-b px-3 py-1.5 text-xs"
+          style={{
+            backgroundColor: 'var(--diff-hunk-bg)',
+            borderColor: 'var(--border-subtle)',
+            color: 'var(--text-strong)',
+          }}
+        >
+          <span className="flex items-center gap-2 font-medium">
+            <AlertTriangle size={14} style={{ color: 'var(--status-modified)' }} />
+            <span>
+              {repository.activeOperation === 'merge'
+                ? 'Merge in progress'
+                : repository.activeOperation === 'rebase'
+                  ? 'Rebase in progress'
+                  : 'Cherry-pick in progress'}
+              — resolve conflicts in Commit view or abort.
+            </span>
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveTool('commit')}
+              className="rounded border px-2 py-0.5 text-[11px] hover:bg-[var(--bg-hover)]"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              Open Commit Panel
+            </button>
+            <button
+              type="button"
+              onClick={() => void abortOperation(repository.activeOperation!)}
+              className="rounded px-2 py-0.5 text-[11px] font-medium"
+              style={{ backgroundColor: 'var(--status-deleted)', color: '#ffffff' }}
+            >
+              Abort {repository.activeOperation}
+            </button>
+          </div>
+        </div>
+      )}
+
       {error && (
         <div
           role="alert"
@@ -176,6 +231,18 @@ export function App() {
                 setActiveTool('log');
                 void jumpToCommit(tag.targetHash);
               }}
+              onOpenNewBranch={(startPoint) =>
+                setNewBranchDialog({
+                  open: true,
+                  ...(startPoint !== undefined ? { startPoint } : {}),
+                })
+              }
+              onCheckoutBranch={(branch) =>
+                void checkout(branch.name, branch.kind === 'remote' ? 'remote-branch' : 'branch')
+              }
+              onMergeBranch={(branch) => void mergeBranch(branch.name)}
+              onRebaseBranch={(branch) => void rebaseBranch(branch.name)}
+              onRequestDeleteBranch={(branch) => setDeleteBranchTarget(branch.name)}
             />
             <SplitHandle
               orientation="vertical"
@@ -211,6 +278,11 @@ export function App() {
                 void openCommitFileDiff(filePath, commitHash)
               }
               onDiffModeChange={setLogDiffMode}
+              onCheckoutCommit={(hash) => void checkout(hash, 'commit')}
+              onCreateBranchFromCommit={(hash) =>
+                setNewBranchDialog({ open: true, startPoint: hash })
+              }
+              onCherryPickCommit={(hash) => void cherryPickCommit(hash)}
             />
           ) : activeTool === 'commit' ? (
             <CommitPanel
@@ -252,6 +324,10 @@ export function App() {
       <CommandPalette
         isOpen={commandPaletteOpen}
         theme={theme}
+        branches={snapshot?.branches ?? []}
+        currentBranch={repository?.currentBranch ?? null}
+        selectedCommitHash={selectedCommitHash}
+        activeOperation={repository?.activeOperation ?? null}
         onClose={() => setCommandPaletteOpen(false)}
         onSwitchTool={setActiveTool}
         onToggleBranches={toggleBranchesPane}
@@ -259,6 +335,29 @@ export function App() {
         onOpenLocalRepo={() => void selectAndOpenRepository()}
         onSwitchToDemo={() => void switchToDemo()}
         onRefresh={() => void refresh()}
+        onOpenNewBranch={() => setNewBranchDialog({ open: true })}
+        onCheckoutBranch={(branch) =>
+          void checkout(branch.name, branch.kind === 'remote' ? 'remote-branch' : 'branch')
+        }
+        onMergeBranch={(branch) => void mergeBranch(branch.name)}
+        onRebaseBranch={(branch) => void rebaseBranch(branch.name)}
+        onCherryPickCommit={(hash) => void cherryPickCommit(hash)}
+        onAbortOperation={(op) => void abortOperation(op)}
+      />
+
+      <CreateBranchDialog
+        isOpen={newBranchDialog.open}
+        {...(newBranchDialog.startPoint !== undefined
+          ? { defaultStartPoint: newBranchDialog.startPoint }
+          : {})}
+        onClose={() => setNewBranchDialog({ open: false })}
+        onCreate={(name, options) => createBranch(name, options)}
+      />
+
+      <DeleteBranchDialog
+        branchName={deleteBranchTarget}
+        onClose={() => setDeleteBranchTarget(null)}
+        onDelete={(name, force) => deleteBranch(name, force)}
       />
     </div>
   );

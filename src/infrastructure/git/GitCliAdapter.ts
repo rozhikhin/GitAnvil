@@ -10,11 +10,21 @@ import {
 } from '@core/changes/domain/entities/FileDiff';
 import type { ChangeStatus, FileChange } from '@core/changes/domain/entities/FileChange';
 import type { Commit, CommitDetails, CommitFilter } from '@core/history/domain/entities/Commit';
-import type { RepositoryInfo } from '@core/repository/domain/entities/RepositoryInfo';
 import type {
+  ActiveGitOperation,
+  RepositoryInfo,
+} from '@core/repository/domain/entities/RepositoryInfo';
+import type {
+  BranchOperationOutcome,
+  CheckoutInput,
+  CherryPickInput,
   CommitChangesInput,
+  CreateBranchInput,
+  DeleteBranchInput,
   GetFileDiffOptions,
   GitRepositoryPort,
+  MergeBranchInput,
+  RebaseBranchInput,
 } from '@core/repository/domain/ports/GitRepositoryPort';
 import { RepoPath } from '@core/repository/domain/value-objects/RepoPath';
 import {
@@ -32,6 +42,7 @@ import {
   parseGitTags,
 } from './parsers/GitBranchParser';
 import { parseGitDiff } from './parsers/GitDiffParser';
+import { classifyGitError } from './parsers/GitErrorClassifier';
 import { GIT_LOG_FORMAT, parseGitLog } from './parsers/GitLogParser';
 import { parseGitStatus } from './parsers/GitStatusParser';
 
@@ -64,6 +75,7 @@ export class GitCliAdapter implements GitRepositoryPort {
     }
 
     const parsed = parseGitStatus(statusRes.value.stdout);
+    const activeOperation = await this.detectActiveOperation(repoPath);
     const repoPathObj = RepoPath.create(repoPath);
     const repoName = !isErr(repoPathObj)
       ? repoPathObj.value.basename
@@ -78,6 +90,7 @@ export class GitCliAdapter implements GitRepositoryPort {
       isDetachedHead: parsed.branch.isDetached,
       ahead: parsed.branch.ahead,
       behind: parsed.branch.behind,
+      activeOperation,
     });
   }
 
@@ -321,6 +334,156 @@ export class GitCliAdapter implements GitRepositoryPort {
     if (isErr(headRes)) return headRes;
 
     return ok(headRes.value.stdout.trim());
+  }
+
+  async checkout(
+    repoPath: string,
+    input: CheckoutInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    if (input.kind === 'commit') {
+      const res = await this.runner.run(['checkout', '--detach', input.target], { cwd: repoPath });
+      if (isErr(res)) return err(classifyGitError('checkout', res.error));
+      return ok({ summary: `Checked out commit ${input.target.slice(0, 7)} (detached HEAD)` });
+    }
+
+    if (input.kind === 'remote-branch') {
+      const slashIndex = input.target.indexOf('/');
+      const localName = slashIndex > 0 ? input.target.slice(slashIndex + 1) : input.target;
+      const verifyLocal = await this.runner.run(
+        ['rev-parse', '--verify', '--quiet', `refs/heads/${localName}`],
+        { cwd: repoPath },
+      );
+      if (!isErr(verifyLocal)) {
+        const checkoutExisting = await this.runner.run(['checkout', localName], { cwd: repoPath });
+        if (isErr(checkoutExisting)) {
+          return err(classifyGitError('checkout', checkoutExisting.error));
+        }
+        return ok({ summary: `Switched to branch ${localName}` });
+      }
+
+      const trackRes = await this.runner.run(['checkout', '--track', input.target], {
+        cwd: repoPath,
+      });
+      if (isErr(trackRes)) return err(classifyGitError('checkout', trackRes.error));
+      return ok({ summary: `Checked out tracking branch ${localName}` });
+    }
+
+    const res = await this.runner.run(['checkout', input.target], { cwd: repoPath });
+    if (isErr(res)) return err(classifyGitError('checkout', res.error));
+    return ok({ summary: `Switched to branch ${input.target}` });
+  }
+
+  async createBranch(
+    repoPath: string,
+    input: CreateBranchInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const args = input.checkout ? ['checkout', '-b', input.name] : ['branch', input.name];
+    if (input.startPoint) {
+      args.push(input.startPoint);
+    }
+
+    const res = await this.runner.run(args, { cwd: repoPath });
+    if (isErr(res)) return err(classifyGitError('createBranch', res.error));
+    return ok({
+      summary: input.checkout
+        ? `Created and checked out branch ${input.name}`
+        : `Created branch ${input.name}`,
+    });
+  }
+
+  async deleteBranch(
+    repoPath: string,
+    input: DeleteBranchInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const res = await this.runner.run(['branch', input.force ? '-D' : '-d', input.name], {
+      cwd: repoPath,
+    });
+    if (isErr(res)) {
+      return err(classifyGitError('deleteBranch', res.error, { branchName: input.name }));
+    }
+    return ok({ summary: `Deleted branch ${input.name}` });
+  }
+
+  async mergeBranch(
+    repoPath: string,
+    input: MergeBranchInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const args = ['merge', '--no-edit'];
+    if (input.noFastForward) {
+      args.push('--no-ff');
+    }
+    args.push(input.sourceBranch);
+
+    const res = await this.runner.run(args, { cwd: repoPath });
+    if (isErr(res)) return err(classifyGitError('merge', res.error));
+    return ok({ summary: `Merged ${input.sourceBranch}` });
+  }
+
+  async rebaseBranch(
+    repoPath: string,
+    input: RebaseBranchInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const res = await this.runner.run(['rebase', input.ontoBranch], { cwd: repoPath });
+    if (isErr(res)) return err(classifyGitError('rebase', res.error));
+    return ok({ summary: `Rebased onto ${input.ontoBranch}` });
+  }
+
+  async cherryPickCommit(
+    repoPath: string,
+    input: CherryPickInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const res = await this.runner.run(['cherry-pick', input.commitHash], { cwd: repoPath });
+    if (isErr(res)) return err(classifyGitError('cherry-pick', res.error));
+    return ok({ summary: `Cherry-picked ${input.commitHash.slice(0, 7)}` });
+  }
+
+  async abortOperation(
+    repoPath: string,
+    operation: ActiveGitOperation,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const res = await this.runner.run([operation, '--abort'], { cwd: repoPath });
+    if (isErr(res)) return err(classifyGitError(`abort ${operation}`, res.error));
+    return ok({ summary: `Aborted ${operation}` });
+  }
+
+  private async detectActiveOperation(repoPath: string): Promise<ActiveGitOperation | null> {
+    const gitPathsRes = await this.runner.run(
+      [
+        'rev-parse',
+        '--git-path',
+        'MERGE_HEAD',
+        '--git-path',
+        'rebase-merge',
+        '--git-path',
+        'rebase-apply',
+        '--git-path',
+        'CHERRY_PICK_HEAD',
+      ],
+      { cwd: repoPath },
+    );
+    if (isErr(gitPathsRes)) return null;
+
+    const lines = gitPathsRes.value.stdout
+      .replace(/\r\n/g, '\n')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+
+    const [mergeHead, rebaseMerge, rebaseApply, cherryPickHead] = lines;
+    const exists = async (candidate: string | undefined): Promise<boolean> => {
+      if (!candidate) return false;
+      try {
+        await stat(resolve(repoPath, candidate));
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    if ((await exists(rebaseMerge)) || (await exists(rebaseApply))) return 'rebase';
+    if (await exists(cherryPickHead)) return 'cherry-pick';
+    if (await exists(mergeHead)) return 'merge';
+    return null;
   }
 
   private parseNameStatusZ(raw: string): FileChange[] {

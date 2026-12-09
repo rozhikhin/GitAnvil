@@ -62,6 +62,13 @@ function createPorts(workingFiles: FileChange[] = []): {
     ),
     getShelfEntries: vi.fn(),
     commitChanges: vi.fn(),
+    checkout: vi.fn(),
+    createBranch: vi.fn(),
+    deleteBranch: vi.fn(),
+    mergeBranch: vi.fn(),
+    rebaseBranch: vi.fn(),
+    cherryPickCommit: vi.fn(),
+    abortOperation: vi.fn(),
   };
 
   const store: WorkspaceStorePort = {

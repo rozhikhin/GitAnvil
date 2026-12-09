@@ -3,14 +3,19 @@ import {
   FolderOpen,
   GitBranch,
   GitCommitHorizontal,
+  GitMerge,
+  GitPullRequest,
+  GitPullRequestCreate,
   History,
   Layers,
   Moon,
+  Plus,
   RefreshCw,
   Search,
   Sun,
+  XCircle,
 } from 'lucide-react';
-import type { ThemeMode } from '@shared/ipc/schemas';
+import type { ActiveGitOperationDto, BranchDto, ThemeMode } from '@shared/ipc/schemas';
 import type { ActiveToolTab } from '../state/useWorkspaceStore';
 
 interface PaletteAction {
@@ -24,6 +29,10 @@ interface PaletteAction {
 interface CommandPaletteProps {
   isOpen: boolean;
   theme: ThemeMode;
+  branches?: BranchDto[];
+  currentBranch?: string | null;
+  selectedCommitHash?: string | null;
+  activeOperation?: ActiveGitOperationDto | null;
   onClose: () => void;
   onSwitchTool: (tool: ActiveToolTab) => void;
   onToggleBranches: () => void;
@@ -31,11 +40,21 @@ interface CommandPaletteProps {
   onOpenLocalRepo: () => void;
   onSwitchToDemo: () => void;
   onRefresh: () => void;
+  onOpenNewBranch?: () => void;
+  onCheckoutBranch?: (branch: BranchDto) => void;
+  onMergeBranch?: (branch: BranchDto) => void;
+  onRebaseBranch?: (branch: BranchDto) => void;
+  onCherryPickCommit?: (commitHash: string) => void;
+  onAbortOperation?: (operation: ActiveGitOperationDto) => void;
 }
 
 export function CommandPalette({
   isOpen,
   theme,
+  branches = [],
+  currentBranch,
+  selectedCommitHash,
+  activeOperation,
   onClose,
   onSwitchTool,
   onToggleBranches,
@@ -43,6 +62,12 @@ export function CommandPalette({
   onOpenLocalRepo,
   onSwitchToDemo,
   onRefresh,
+  onOpenNewBranch,
+  onCheckoutBranch,
+  onMergeBranch,
+  onRebaseBranch,
+  onCherryPickCommit,
+  onAbortOperation,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -114,14 +139,84 @@ export function CommandPalette({
         icon: theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />,
         run: onToggleTheme,
       },
+      ...(onOpenNewBranch
+        ? [
+            {
+              id: 'git-new-branch',
+              label: 'Git: New Branch...',
+              icon: <Plus size={14} />,
+              run: onOpenNewBranch,
+            },
+          ]
+        : []),
+      ...(selectedCommitHash && onCherryPickCommit
+        ? [
+            {
+              id: 'git-cherry-pick',
+              label: `Git: Cherry-Pick ${selectedCommitHash.slice(0, 7)}`,
+              icon: <GitPullRequestCreate size={14} />,
+              run: () => onCherryPickCommit(selectedCommitHash),
+            },
+          ]
+        : []),
+      ...(activeOperation && onAbortOperation
+        ? [
+            {
+              id: 'git-abort-op',
+              label: `Git: Abort ${activeOperation}`,
+              icon: <XCircle size={14} />,
+              run: () => onAbortOperation(activeOperation),
+            },
+          ]
+        : []),
+      ...branches
+        .filter((b) => !b.isHead)
+        .flatMap((b) => {
+          const items: PaletteAction[] = [];
+          if (onCheckoutBranch) {
+            items.push({
+              id: `checkout-${b.fullName}`,
+              label: `Git: Checkout ${b.name}`,
+              icon: <GitBranch size={14} />,
+              run: () => onCheckoutBranch(b),
+            });
+          }
+          if (onMergeBranch) {
+            items.push({
+              id: `merge-${b.fullName}`,
+              label: `Git: Merge ${b.name} into ${currentBranch ?? 'HEAD'}`,
+              icon: <GitMerge size={14} />,
+              run: () => onMergeBranch(b),
+            });
+          }
+          if (b.kind === 'local' && onRebaseBranch) {
+            items.push({
+              id: `rebase-${b.fullName}`,
+              label: `Git: Rebase ${currentBranch ?? 'HEAD'} onto ${b.name}`,
+              icon: <GitPullRequest size={14} />,
+              run: () => onRebaseBranch(b),
+            });
+          }
+          return items;
+        }),
     ],
     [
+      activeOperation,
+      branches,
+      currentBranch,
+      onAbortOperation,
+      onCheckoutBranch,
+      onCherryPickCommit,
+      onMergeBranch,
       onOpenLocalRepo,
+      onOpenNewBranch,
+      onRebaseBranch,
       onRefresh,
       onSwitchToDemo,
       onSwitchTool,
       onToggleBranches,
       onToggleTheme,
+      selectedCommitHash,
       theme,
     ],
   );

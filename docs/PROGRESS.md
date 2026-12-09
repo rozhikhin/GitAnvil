@@ -4,12 +4,12 @@ Last updated: **2026-12-09**
 
 ## Roadmap Overview
 
-| Phase       | Scope                                                                                                                                                | Status        | Progress |
-| :---------- | :--------------------------------------------------------------------------------------------------------------------------------------------------- | :------------ | :------- |
-| **Phase 1** | Walking Skeleton (Workbench, Demo + Local Git, DAG, Changelists, Diff, Branches/Shelf, Linux & Windows, Docs & Archive)                              | **Completed** | **100%** |
-| **Phase 2** | Core Git Operations (Checkout, Create/Delete Branch, Merge, Rebase, Cherry-Pick, Fetch/Pull/Push, Interactive Shelve/Unshelve, Partial Hunk Staging) | Planned       | 0%       |
-| **Phase 3** | Advanced Git Workflows (3-Way Merge Conflict Resolver, Visual Interactive Rebase, File History, Annotate/Blame, Submodules, Worktrees)               | Planned       | 0%       |
-| **Phase 4** | Polish & Distribution (Multi-tab Repositories, Virtualized 100k+ Commit Table, Signed `electron-builder` Releases)                                   | Planned       | 0%       |
+| Phase       | Scope                                                                                                                                                | Status          | Progress |
+| :---------- | :--------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------- | :------- |
+| **Phase 1** | Walking Skeleton (Workbench, Demo + Local Git, DAG, Changelists, Diff, Branches/Shelf, Linux & Windows, Docs & Archive)                              | **Completed**   | **100%** |
+| **Phase 2** | Core Git Operations (Checkout, Create/Delete Branch, Merge, Rebase, Cherry-Pick, Fetch/Pull/Push, Interactive Shelve/Unshelve, Partial Hunk Staging) | **In Progress** | **33%**  |
+| **Phase 3** | Advanced Git Workflows (3-Way Merge Conflict Resolver, Visual Interactive Rebase, File History, Annotate/Blame, Submodules, Worktrees)               | Planned         | 0%       |
+| **Phase 4** | Polish & Distribution (Multi-tab Repositories, Virtualized 100k+ Commit Table, Signed `electron-builder` Releases)                                   | Planned         | 0%       |
 
 ---
 
@@ -26,13 +26,22 @@ Last updated: **2026-12-09**
 
 ---
 
+## Phase 2 Capability Checklist
+
+| Capability                                                | OpenSpec Canonical Spec                                                                                                                                                              | Implementation                                                                                                                                                                                                                                        | Verified By                                                                                                                                                                                                                                 |
+| :-------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `005-branch-operations`: Branch & Commit Integration Ops  | [branches-and-shelf](file:///data/repos/my/GitAnvil/openspec/specs/branches-and-shelf/spec.md), [git-log-graph](file:///data/repos/my/GitAnvil/openspec/specs/git-log-graph/spec.md) | `CheckoutUseCase`, `CreateBranchUseCase`, `DeleteBranchUseCase`, `IntegrateBranchUseCase`, `GitErrorClassifier`, `GitCliAdapter`, `DemoRepositoryAdapter`, `BranchDialog`, `BranchesPane`, `CommitDetailsPane`, `GitLogView`, `CommandPalette`, `App` | `BranchOperationsUseCases.spec.ts`, `GitErrorClassifier.spec.ts`, `GitCliAdapter.branchOps.integration.spec.ts`, `container.integration.spec.ts`, `BranchesPane.spec.tsx`, `GitLogView.spec.tsx`, `CommandPalette.spec.tsx`, `App.spec.tsx` |
+| `006-remote-sync`: Fetch / Pull / Push & Auth Diagnostics | Planned                                                                                                                                                                              | —                                                                                                                                                                                                                                                     | —                                                                                                                                                                                                                                           |
+| `007-interactive-shelf-and-hunks`: Stash & Hunk Staging   | Planned                                                                                                                                                                              | —                                                                                                                                                                                                                                                     | —                                                                                                                                                                                                                                           |
+
+---
+
 ## Quality Metrics Snapshot
 
-- **OpenSpec**: 5 canonical specs, 0 active changes, 4 archived Phase 1 changes (`npm run openspec:validate` passing)
+- **OpenSpec**: 5 canonical specs, 0 active changes, 5 archived changes (`npm run openspec:validate` passing)
 - **TypeScript**: Strict mode (`noUncheckedIndexedAccess`, `noUnusedLocals`) across `tsconfig.node.json` & `tsconfig.web.json` — 0 errors
 - **ESLint Architectural Boundaries**: Hexagonal/DDD `no-restricted-imports` — 0 errors, 0 warnings
-- **Test Suite**: 26 test files, 71 tests passing (`Shared`, `Core`, `Parsers`, `Store/Demo`, `Real Git CLI Integration`, `Container Integration`, `React UI`)
-- **Coverage (`npm run test:coverage`)**: `89.47%` statements, `97.29%` functions (`100%` on `GetCommitLogUseCase`/`GetFileDiffUseCase`, `96.77%` on `DagLayoutService`, `96.36%` on `GetWorkspaceSnapshotUseCase`, `99.04%` on Git parsers)
+- **Test Suite**: 29 test files, 90 tests passing (`Shared`, `Core`, `Parsers` & `GitErrorClassifier`, `Store/Demo`, `Real Git CLI Integration`, `Container Integration`, `React UI`)
 - **Build**: `electron-vite build` produces `out/main/index.js`, `out/preload/index.js`, and `out/renderer/index.html`
 
 ---
@@ -44,3 +53,4 @@ Last updated: **2026-12-09**
 - **2026-12-09 — `003-phase1-completion` (Archived)**: Added `HEAD` tree entry in `BranchesPane`, ancestor-based branch filtering in `DemoRepositoryAdapter`, full SHA + ref badges in `CommitDetailsPane`, column headers + arrow-key navigation in `GitLogView`, `changelist:delete` IPC + group selection checkboxes in `CommitPanel`, full core use case & container integration tests, UI component tests for all panels, `docs/ARCHITECTURE.md`, `docs/PROGRESS.md`, `CHANGELOG.md`, and OpenSpec archiving.
 - **2026-12-09 — Linux AppImage Packaging**: Added 512x512 app icon ([build/icon.png](file:///data/repos/my/GitAnvil/build/icon.png)), `electron-builder` dependency and distribution scripts (`dist:appimage`, `dist:linux`, `dist:win`), and verified packaging `dist/GitAnvil-0.1.0.AppImage` (`112M`) with `out/*` and runtime `zod` inside `app.asar`.
 - **2026-12-09 — `004-gui-hardening` (Archived)**: Resolved all 22 P0–P3 GUI audit defects across DAG edge continuity & virtualized log (`@tanstack/react-virtual`), isolated per-view diffs with monotonic sequence race guards, full `refresh()`, keyboard-accessible `CommandPalette`, `CommitPanel` selection preservation/`Ctrl+Enter`/real `Amend`/added-line `TODO` scan, `DiffViewer` hunk reset & horizontal scroll, interactive `ShelfPanel` & `BranchesPane` tags, `SplitHandle` resizable panes & `FilePathLabel`, layout-independent `e.code` shortcuts, dynamic `document.title`, theme-aware startup `BrowserWindow` background, and `linux.desktop.entry` metadata.
+- **2026-12-09 — `005-branch-operations` (Archived)**: Delivered Phase 2 local branch and commit integration workflows (`Checkout` local/remote-tracking/detached commit, `Create Branch` with/without checkout & `startPoint`, safe `-d` / force `-D` `Delete Branch` with `BRANCH_NOT_MERGED` escalation, `Merge` including `--no-ff`, `Rebase`, `Cherry-Pick`, `activeOperation` detection, and `Abort`), `GitErrorClassifier` (`DIRTY_WORKING_TREE`, `CONFLICT_ERROR`, `BRANCH_NOT_MERGED`), full `GitCliAdapter` & `DemoRepositoryAdapter` support, `BranchDialog`, `BranchesPane` action menus, `CommitDetailsPane` & `GitLogView` commit actions, `CommandPalette` Git commands, and `App` in-progress abort banner.

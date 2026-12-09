@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { GitLogView } from '@renderer/features/log/GitLogView';
@@ -151,5 +151,48 @@ describe('GitLogView', () => {
     await vi.waitFor(() => {
       expect(onFilterChange).toHaveBeenCalledWith({ query: 'dag' });
     });
+  });
+
+  it('triggers Checkout, New Branch, and Cherry-Pick actions for the selected commit', async () => {
+    const user = userEvent.setup();
+    const onCheckoutCommit = vi.fn();
+    const onCreateBranchFromCommit = vi.fn();
+    const onCherryPickCommit = vi.fn();
+
+    render(
+      <GitLogView
+        rows={rows}
+        maxGraphLanes={1}
+        filter={{}}
+        selectedCommitHash="aaaa1111bbbb2222"
+        commitDetails={details}
+        selectedDiffFile={null}
+        activeDiff={null}
+        diffViewMode="unified"
+        onFilterChange={vi.fn()}
+        onSelectCommit={vi.fn()}
+        onSelectCommitFile={vi.fn()}
+        onDiffModeChange={vi.fn()}
+        onCheckoutCommit={onCheckoutCommit}
+        onCreateBranchFromCommit={onCreateBranchFromCommit}
+        onCherryPickCommit={onCherryPickCommit}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Checkout commit' }));
+    expect(onCheckoutCommit).toHaveBeenCalledWith('aaaa1111bbbb2222');
+
+    await user.click(screen.getByRole('button', { name: 'New branch here' }));
+    expect(onCreateBranchFromCommit).toHaveBeenCalledWith('aaaa1111bbbb2222');
+
+    await user.click(screen.getByRole('button', { name: 'Cherry-pick commit' }));
+    expect(onCherryPickCommit).toHaveBeenCalledWith('aaaa1111bbbb2222');
+
+    // Also verify row right-click context menu
+    const tableRows = screen.getAllByRole('row');
+    fireEvent.contextMenu(tableRows[1]!, { clientX: 40, clientY: 80 });
+    expect(screen.getByRole('menu', { name: 'Commit actions' })).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'Cherry-Pick Commit' }));
+    expect(onCherryPickCommit).toHaveBeenCalledWith('bbbb2222cccc3333');
   });
 });

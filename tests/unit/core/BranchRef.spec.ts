@@ -25,6 +25,9 @@ describe('BranchRef', () => {
       'bad:colon',
       '/leading-slash',
       'trailing-slash/',
+      'trailing-dot.',
+      'bad\x00null',
+      'bad\x1fctrl',
     ]) {
       expect(isErr(BranchRef.create(invalid)), `Expected ${invalid} to fail`).toBe(true);
     }
