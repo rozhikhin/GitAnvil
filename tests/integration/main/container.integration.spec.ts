@@ -92,4 +92,60 @@ describe('Main Composition Root (createAppContainer)', () => {
     const badRepo = await container.openRepository(tempDir);
     expect(isErr(badRepo)).toBe(true);
   });
+
+  it('executes branch operations (create, checkout, merge, delete) end-to-end through createAppContainer', async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'gitanvil-container-branches-'));
+    cleanups.push(() => rm(tempDir, { recursive: true, force: true }));
+
+    const repo = await createTempGitRepo();
+    cleanups.push(repo.cleanup);
+    await repo.runGit(['checkout', '--', 'README.md']);
+    await rm(join(repo.path, 'notes.txt'), { force: true });
+
+    const container = createAppContainer(join(tempDir, 'workspace.json'), '0.1.0');
+    const created = await container.createBranch({
+      repoPath: repo.path,
+      name: 'feat/container-test',
+      checkout: true,
+    });
+    expect(isOk(created)).toBe(true);
+    if (isOk(created)) {
+      expect(created.value.snapshot.repository.currentBranch).toBe('feat/container-test');
+    }
+
+    await repo.writeRepoFile('container.txt', 'container test\n');
+    await container.commitChanges({
+      repoPath: repo.path,
+      message: 'feat: container branch commit',
+      paths: ['container.txt'],
+    });
+
+    const backMain = await container.checkout({
+      repoPath: repo.path,
+      target: 'main',
+      kind: 'branch',
+    });
+    expect(isOk(backMain) && backMain.value.snapshot.repository.currentBranch).toBe('main');
+
+    const unmergedDelete = await container.deleteBranch({
+      repoPath: repo.path,
+      name: 'feat/container-test',
+      force: false,
+    });
+    expect(isErr(unmergedDelete) && unmergedDelete.error.code).toBe('BRANCH_NOT_MERGED');
+
+    const merged = await container.mergeBranch({
+      repoPath: repo.path,
+      sourceBranch: 'feat/container-test',
+      noFastForward: true,
+    });
+    expect(isOk(merged)).toBe(true);
+
+    const safeDelete = await container.deleteBranch({
+      repoPath: repo.path,
+      name: 'feat/container-test',
+      force: false,
+    });
+    expect(isOk(safeDelete)).toBe(true);
+  });
 });

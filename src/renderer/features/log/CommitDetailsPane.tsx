@@ -1,4 +1,11 @@
-import { Check, Copy, GitCommitHorizontal } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  GitBranch,
+  GitCommitHorizontal,
+  GitPullRequestCreate,
+  Plus,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CommitDetailsDto } from '@shared/ipc/schemas';
 import { FilePathLabel } from '../../components/FilePathLabel';
@@ -8,12 +15,18 @@ interface CommitDetailsPaneProps {
   details: CommitDetailsDto | null;
   selectedFilePath: string | null;
   onSelectFile: (filePath: string, commitHash: string) => void;
+  onCheckoutCommit?: (commitHash: string) => void;
+  onCreateBranchFromCommit?: (commitHash: string) => void;
+  onCherryPickCommit?: (commitHash: string) => void;
 }
 
 export function CommitDetailsPane({
   details,
   selectedFilePath,
   onSelectFile,
+  onCheckoutCommit,
+  onCreateBranchFromCommit,
+  onCherryPickCommit,
 }: CommitDetailsPaneProps) {
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -136,6 +149,47 @@ export function CommitDetailsPane({
                 {ref.name}
               </span>
             ))}
+          </div>
+        )}
+
+        {(onCheckoutCommit || onCreateBranchFromCommit || onCherryPickCommit) && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            {onCheckoutCommit && (
+              <button
+                type="button"
+                aria-label="Checkout commit"
+                onClick={() => onCheckoutCommit(commit.hash)}
+                className="flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] hover:bg-[var(--bg-hover)]"
+                style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+              >
+                <GitBranch size={11} />
+                <span>Checkout</span>
+              </button>
+            )}
+            {onCreateBranchFromCommit && (
+              <button
+                type="button"
+                aria-label="New branch here"
+                onClick={() => onCreateBranchFromCommit(commit.hash)}
+                className="flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] hover:bg-[var(--bg-hover)]"
+                style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+              >
+                <Plus size={11} />
+                <span>New Branch</span>
+              </button>
+            )}
+            {onCherryPickCommit && (
+              <button
+                type="button"
+                aria-label="Cherry-pick commit"
+                onClick={() => onCherryPickCommit(commit.hash)}
+                className="flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] hover:bg-[var(--bg-hover)]"
+                style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+              >
+                <GitPullRequestCreate size={11} />
+                <span>Cherry-Pick</span>
+              </button>
+            )}
           </div>
         )}
       </div>

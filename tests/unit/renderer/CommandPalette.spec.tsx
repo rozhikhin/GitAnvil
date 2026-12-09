@@ -72,4 +72,33 @@ describe('CommandPalette', () => {
     expect(onSwitchTool).toHaveBeenCalledWith('commit');
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('exposes Git branch, cherry-pick, and abort commands when provided', async () => {
+    const user = userEvent.setup();
+    const onOpenNewBranch = vi.fn();
+    const onAbortOperation = vi.fn();
+
+    render(
+      <CommandPalette
+        isOpen={true}
+        theme="dark"
+        onClose={vi.fn()}
+        onSwitchTool={vi.fn()}
+        onToggleBranches={vi.fn()}
+        onToggleTheme={vi.fn()}
+        onOpenLocalRepo={vi.fn()}
+        onSwitchToDemo={vi.fn()}
+        onRefresh={vi.fn()}
+        activeOperation="merge"
+        onOpenNewBranch={onOpenNewBranch}
+        onAbortOperation={onAbortOperation}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Git: New Branch/i }));
+    expect(onOpenNewBranch).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: /Git: Abort merge/i }));
+    expect(onAbortOperation).toHaveBeenCalledWith('merge');
+  });
 });

@@ -1,5 +1,5 @@
 import { observeElementRect, useVirtualizer } from '@tanstack/react-virtual';
-import { Search, User, X } from 'lucide-react';
+import { GitBranch, GitPullRequestCreate, Plus, Search, User, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type {
   CommitDetailsDto,
@@ -27,6 +27,9 @@ interface GitLogViewProps {
   onSelectCommit: (hash: string) => void;
   onSelectCommitFile: (filePath: string, commitHash: string) => void;
   onDiffModeChange: (mode: DiffViewMode) => void;
+  onCheckoutCommit?: (commitHash: string) => void;
+  onCreateBranchFromCommit?: (commitHash: string) => void;
+  onCherryPickCommit?: (commitHash: string) => void;
 }
 
 const ROW_HEIGHT = 28;
@@ -53,16 +56,40 @@ export function GitLogView({
   onSelectCommit,
   onSelectCommitFile,
   onDiffModeChange,
+  onCheckoutCommit,
+  onCreateBranchFromCommit,
+  onCherryPickCommit,
 }: GitLogViewProps) {
   const [queryInput, setQueryInput] = useState(filter.query ?? '');
   const [authorInput, setAuthorInput] = useState(filter.author ?? '');
   const [detailsWidth, setDetailsWidth] = useState(380);
   const [detailsHeightPct, setDetailsHeightPct] = useState(46);
+  const [contextMenu, setContextMenu] = useState<{
+    commitHash: string;
+    x: number;
+    y: number;
+  } | null>(null);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const pendingFocusHashRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setContextMenu(null);
+      }
+    };
+    const onWindowClick = () => setContextMenu(null);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('click', onWindowClick);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('click', onWindowClick);
+    };
+  }, [contextMenu]);
 
   useEffect(() => {
     setQueryInput(filter.query ?? '');
@@ -254,6 +281,22 @@ export function GitLogView({
                         aria-selected={isSelected}
                         tabIndex={0}
                         onClick={() => onSelectCommit(row.commit.hash)}
+                        onContextMenu={(e) => {
+                          if (
+                            !onCheckoutCommit &&
+                            !onCreateBranchFromCommit &&
+                            !onCherryPickCommit
+                          ) {
+                            return;
+                          }
+                          e.preventDefault();
+                          onSelectCommit(row.commit.hash);
+                          setContextMenu({
+                            commitHash: row.commit.hash,
+                            x: e.clientX,
+                            y: e.clientY,
+                          });
+                        }}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
@@ -355,6 +398,9 @@ export function GitLogView({
             details={commitDetails}
             selectedFilePath={selectedDiffFile}
             onSelectFile={onSelectCommitFile}
+            onCheckoutCommit={onCheckoutCommit}
+            onCreateBranchFromCommit={onCreateBranchFromCommit}
+            onCherryPickCommit={onCherryPickCommit}
           />
         </div>
 
@@ -372,6 +418,65 @@ export function GitLogView({
           <DiffViewer diff={activeDiff} mode={diffViewMode} onModeChange={onDiffModeChange} />
         </div>
       </aside>
+
+      {contextMenu && (
+        <div
+          role="menu"
+          aria-label="Commit actions"
+          onClick={(e) => e.stopPropagation()}
+          className="fixed z-40 min-w-44 rounded border p-1 shadow-xl"
+          style={{
+            left: contextMenu.x,
+            top: contextMenu.y,
+            backgroundColor: 'var(--bg-elevated)',
+            borderColor: 'var(--border-strong)',
+            color: 'var(--text-primary)',
+          }}
+        >
+          {onCheckoutCommit && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onCheckoutCommit(contextMenu.commitHash);
+                setContextMenu(null);
+              }}
+              className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs hover:bg-[var(--bg-hover)]"
+            >
+              <GitBranch size={12} />
+              <span>Checkout Commit</span>
+            </button>
+          )}
+          {onCreateBranchFromCommit && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onCreateBranchFromCommit(contextMenu.commitHash);
+                setContextMenu(null);
+              }}
+              className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs hover:bg-[var(--bg-hover)]"
+            >
+              <Plus size={12} />
+              <span>New Branch Here...</span>
+            </button>
+          )}
+          {onCherryPickCommit && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onCherryPickCommit(contextMenu.commitHash);
+                setContextMenu(null);
+              }}
+              className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs hover:bg-[var(--bg-hover)]"
+            >
+              <GitPullRequestCreate size={12} />
+              <span>Cherry-Pick Commit</span>
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

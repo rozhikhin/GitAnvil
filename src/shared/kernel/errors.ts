@@ -3,6 +3,8 @@ export type AppErrorCode =
   | 'REPOSITORY_NOT_FOUND'
   | 'NOT_A_GIT_REPOSITORY'
   | 'GIT_COMMAND_ERROR'
+  | 'DIRTY_WORKING_TREE'
+  | 'BRANCH_NOT_MERGED'
   | 'CONFLICT_ERROR'
   | 'UNEXPECTED_ERROR';
 
@@ -38,6 +40,19 @@ export function gitCommandError(message: string, details?: string): AppError {
   return details !== undefined
     ? { code: 'GIT_COMMAND_ERROR', message, details }
     : { code: 'GIT_COMMAND_ERROR', message };
+}
+
+export function dirtyWorkingTreeError(message: string, details?: string): AppError {
+  return details !== undefined
+    ? { code: 'DIRTY_WORKING_TREE', message, details }
+    : { code: 'DIRTY_WORKING_TREE', message };
+}
+
+export function branchNotMergedError(branchName: string, details?: string): AppError {
+  const message = `Branch '${branchName}' is not fully merged`;
+  return details !== undefined
+    ? { code: 'BRANCH_NOT_MERGED', message, details }
+    : { code: 'BRANCH_NOT_MERGED', message };
 }
 
 export function conflictError(message: string, details?: string): AppError {

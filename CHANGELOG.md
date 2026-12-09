@@ -2,6 +2,15 @@
 
 All notable changes to **GitAnvil** are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [Unreleased] — Phase 2 (Core Git Operations)
+
+### Added (`005-branch-operations`)
+
+- **Shared Kernel & IPC**: Added `DIRTY_WORKING_TREE` and `BRANCH_NOT_MERGED` domain error codes, `ActiveGitOperation` (`merge` | `rebase` | `cherry-pick`) status on `RepositoryInfo`, and Zod-validated IPC channels (`git:checkout`, `git:branch:create`, `git:branch:delete`, `git:merge`, `git:rebase`, `git:cherryPick`, `git:abortOperation`).
+- **Pure DDD Core (`branches`)**: Hardened `BranchRef` validation (leading `-`, trailing `.`, ASCII control characters), extended `GitRepositoryPort`, and implemented `CheckoutUseCase`, `CreateBranchUseCase`, `DeleteBranchUseCase`, and `IntegrateBranchUseCase`.
+- **Git CLI & Demo Adapters**: Added `GitErrorClassifier`, combined `stderr` + `stdout` diagnostics and `GIT_EDITOR=true` in `GitCliRunner`, cross-platform `activeOperation` detection (`git rev-parse --git-path`), and full support for checkout, create/delete branch, merge, rebase, cherry-pick, and abort in both `GitCliAdapter` and `DemoRepositoryAdapter`.
+- **Workbench UI**: Added `CreateBranchDialog` & `DeleteBranchDialog` (with inline `-D` force-delete prompt on `BRANCH_NOT_MERGED`), branch action menus in `BranchesPane`, commit actions in `CommitDetailsPane` & `GitLogView` context menus, Git commands in `CommandPalette`, and an in-progress operation banner with `Abort` in `App`.
+
 ## [0.1.0] - 2026-12-09 — Phase 1 (Walking Skeleton)
 
 ### Fixed (GUI Hardening — `004-gui-hardening`)

@@ -2,14 +2,21 @@ import { dialog, ipcMain, type BrowserWindow } from 'electron';
 import type { z } from 'zod';
 import { IPC_CHANNELS } from '@shared/ipc/channels';
 import {
+  AbortOperationRequestSchema,
+  CheckoutRequestSchema,
+  CherryPickRequestSchema,
   CommitRequestSchema,
+  CreateBranchRequestSchema,
   CreateChangelistRequestSchema,
+  DeleteBranchRequestSchema,
   DeleteChangelistRequestSchema,
   GetCommitDetailsRequestSchema,
   GetFileDiffRequestSchema,
   GetSnapshotRequestSchema,
+  MergeBranchRequestSchema,
   MoveFileToChangelistRequestSchema,
   OpenRepositoryRequestSchema,
+  RebaseBranchRequestSchema,
   SetActiveChangelistRequestSchema,
   SetThemeRequestSchema,
 } from '@shared/ipc/schemas';
@@ -102,6 +109,67 @@ export function registerIpcHandlers(
 
   ipcMain.handle(IPC_CHANNELS.GIT_COMMIT, (_event, rawInput) =>
     withValidatedInput(CommitRequestSchema, rawInput, (input) => container.commitChanges(input)),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.GIT_CHECKOUT, (_event, rawInput) =>
+    withValidatedInput(CheckoutRequestSchema, rawInput, ({ repoPath, target, kind }) =>
+      container.checkout({
+        repoPath,
+        target,
+        ...(kind !== undefined ? { kind } : {}),
+      }),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.GIT_BRANCH_CREATE, (_event, rawInput) =>
+    withValidatedInput(
+      CreateBranchRequestSchema,
+      rawInput,
+      ({ repoPath, name, startPoint, checkout }) =>
+        container.createBranch({
+          repoPath,
+          name,
+          ...(startPoint !== undefined ? { startPoint } : {}),
+          checkout,
+        }),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.GIT_BRANCH_DELETE, (_event, rawInput) =>
+    withValidatedInput(DeleteBranchRequestSchema, rawInput, (input) =>
+      container.deleteBranch(input),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.GIT_MERGE, (_event, rawInput) =>
+    withValidatedInput(
+      MergeBranchRequestSchema,
+      rawInput,
+      ({ repoPath, sourceBranch, noFastForward }) =>
+        container.mergeBranch({
+          repoPath,
+          sourceBranch,
+          ...(noFastForward !== undefined ? { noFastForward } : {}),
+        }),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.GIT_REBASE, (_event, rawInput) =>
+    withValidatedInput(RebaseBranchRequestSchema, rawInput, (input) =>
+      container.rebaseBranch(input),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.GIT_CHERRY_PICK, (_event, rawInput) =>
+    withValidatedInput(CherryPickRequestSchema, rawInput, (input) =>
+      container.cherryPickCommit(input),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.GIT_ABORT_OPERATION, (_event, rawInput) =>
+    withValidatedInput(AbortOperationRequestSchema, rawInput, (input) =>
+      container.abortOperation(input),
+    ),
   );
 
   ipcMain.handle(IPC_CHANNELS.CHANGELIST_CREATE, (_event, rawInput) =>

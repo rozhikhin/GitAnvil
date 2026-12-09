@@ -3,9 +3,11 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '@renderer/App';
+import { useWorkspaceStore } from '@renderer/state/useWorkspaceStore';
 import type { GitAnvilApi } from '@shared/ipc/api';
 import type { InitialWorkspaceStateDto, WorkspaceSnapshotDto } from '@shared/ipc/schemas';
-import { ok } from '@shared/kernel/result';
+import { branchNotMergedError } from '@shared/kernel/errors';
+import { err, ok } from '@shared/kernel/result';
 
 const sampleSnapshot: WorkspaceSnapshotDto = {
   repository: {
@@ -140,6 +142,27 @@ function installMockBridge(): GitAnvilApi {
       }),
     ),
     commit: vi.fn(),
+    checkout: vi
+      .fn()
+      .mockResolvedValue(ok({ summary: 'Checked out branch', snapshot: sampleSnapshot })),
+    createBranch: vi
+      .fn()
+      .mockResolvedValue(ok({ summary: 'Created branch feat/ui', snapshot: sampleSnapshot })),
+    deleteBranch: vi
+      .fn()
+      .mockResolvedValue(ok({ summary: 'Deleted branch', snapshot: sampleSnapshot })),
+    mergeBranch: vi
+      .fn()
+      .mockResolvedValue(ok({ summary: 'Merged branch', snapshot: sampleSnapshot })),
+    rebaseBranch: vi
+      .fn()
+      .mockResolvedValue(ok({ summary: 'Rebased branch', snapshot: sampleSnapshot })),
+    cherryPickCommit: vi
+      .fn()
+      .mockResolvedValue(ok({ summary: 'Cherry-picked commit', snapshot: sampleSnapshot })),
+    abortOperation: vi
+      .fn()
+      .mockResolvedValue(ok({ summary: 'Aborted merge', snapshot: sampleSnapshot })),
     createChangelist: vi.fn(),
     moveFileToChangelist: vi.fn(),
     setActiveChangelist: vi.fn(),
@@ -152,6 +175,13 @@ function installMockBridge(): GitAnvilApi {
 
 describe('App Workbench', () => {
   beforeEach(() => {
+    useWorkspaceStore.setState({
+      commandPaletteOpen: false,
+      error: null,
+      errorCode: null,
+      activeTool: 'log',
+      commitFilter: {},
+    });
     installMockBridge();
   });
 
@@ -187,5 +217,93 @@ describe('App Workbench', () => {
     // Open Command Palette using physical key code under non-Latin layout (Russian Ctrl+л)
     fireEvent.keyDown(window, { key: 'л', code: 'KeyK', ctrlKey: true });
     expect(screen.getByRole('dialog', { name: 'Command Palette' })).toBeInTheDocument();
+  });
+
+  it('creates branch via BranchDialog, handles BRANCH_NOT_MERGED force-delete flow, and aborts active merge banner', async () => {
+    const user = userEvent.setup();
+    const api = installMockBridge();
+    const mergeActiveSnapshot: WorkspaceSnapshotDto = {
+      ...sampleSnapshot,
+      repository: {
+        ...sampleSnapshot.repository,
+        activeOperation: 'merge',
+      },
+      branches: [
+        ...sampleSnapshot.branches,
+        {
+          name: 'feature/unmerged',
+          fullName: 'refs/heads/feature/unmerged',
+          kind: 'local',
+          isHead: false,
+          upstream: null,
+          ahead: 1,
+          behind: 0,
+          lastCommitHash: 'aaaa1111',
+          isFavorite: false,
+        },
+      ],
+    };
+
+    vi.mocked(api.getInitialState).mockResolvedValueOnce(
+      ok({
+        appVersion: '0.1.0',
+        theme: 'dark',
+        activeRepoPath: 'demo://gitanvil',
+        recentRepositories: [],
+        snapshot: mergeActiveSnapshot,
+      }),
+    );
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Merge in progress/i)).toBeInTheDocument();
+    });
+
+    // Abort in-progress merge from banner
+    await user.click(screen.getByRole('button', { name: 'Abort merge' }));
+    expect(api.abortOperation).toHaveBeenCalledWith({
+      repoPath: 'demo://gitanvil',
+      operation: 'merge',
+    });
+
+    // Re-open with feature/unmerged branch visible, test New Branch modal
+    await user.click(screen.getByRole('button', { name: 'New branch' }));
+    const nameInput = screen.getByLabelText('Branch name');
+    await user.type(nameInput, 'feat/dialog-test');
+    await user.click(screen.getByRole('button', { name: 'Create Branch' }));
+    expect(api.createBranch).toHaveBeenCalledWith({
+      repoPath: 'demo://gitanvil',
+      name: 'feat/dialog-test',
+      startPoint: undefined,
+      checkout: true,
+    });
+
+    // Test safe delete returning BRANCH_NOT_MERGED -> Force Delete (-D)
+    vi.mocked(api.getSnapshot).mockResolvedValueOnce(ok(mergeActiveSnapshot));
+    await user.click(screen.getByRole('button', { name: 'Refresh workspace' }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: 'Actions for feature/unmerged' }),
+      ).toBeInTheDocument();
+    });
+
+    vi.mocked(api.deleteBranch).mockResolvedValueOnce(
+      err(branchNotMergedError('feature/unmerged')),
+    );
+    await user.click(screen.getByRole('button', { name: 'Actions for feature/unmerged' }));
+    await user.click(screen.getByRole('menuitem', { name: /Delete/i }));
+    await user.click(screen.getByRole('button', { name: 'Delete Branch' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Force Delete \(-D\)/i })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /Force Delete \(-D\)/i }));
+    expect(api.deleteBranch).toHaveBeenLastCalledWith({
+      repoPath: 'demo://gitanvil',
+      name: 'feature/unmerged',
+      force: true,
+    });
   });
 });

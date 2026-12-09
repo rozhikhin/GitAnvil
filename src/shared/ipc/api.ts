@@ -1,19 +1,27 @@
 import type { AppError } from '../kernel/errors';
 import type { Result } from '../kernel/result';
 import type {
+  AbortOperationRequestDto,
+  BranchOperationResultDto,
   ChangelistDto,
+  CheckoutRequestDto,
+  CherryPickRequestDto,
   CommitDetailsDto,
   CommitRequestDto,
   CommitResultDto,
+  CreateBranchRequestDto,
   CreateChangelistRequestDto,
+  DeleteBranchRequestDto,
   DeleteChangelistRequestDto,
   FileDiffDto,
   GetCommitDetailsRequestDto,
   GetFileDiffRequestDto,
   GetSnapshotRequestDto,
   InitialWorkspaceStateDto,
+  MergeBranchRequestDto,
   MoveFileToChangelistRequestDto,
   OpenRepositoryRequestDto,
+  RebaseBranchRequestDto,
   SetActiveChangelistRequestDto,
   SetThemeRequestDto,
   ThemeMode,
@@ -30,6 +38,15 @@ export interface GitAnvilApi {
   getCommitDetails(req: GetCommitDetailsRequestDto): Promise<Result<CommitDetailsDto, AppError>>;
   getFileDiff(req: GetFileDiffRequestDto): Promise<Result<FileDiffDto, AppError>>;
   commit(req: CommitRequestDto): Promise<Result<CommitResultDto, AppError>>;
+  checkout(req: CheckoutRequestDto): Promise<Result<BranchOperationResultDto, AppError>>;
+  createBranch(req: CreateBranchRequestDto): Promise<Result<BranchOperationResultDto, AppError>>;
+  deleteBranch(req: DeleteBranchRequestDto): Promise<Result<BranchOperationResultDto, AppError>>;
+  mergeBranch(req: MergeBranchRequestDto): Promise<Result<BranchOperationResultDto, AppError>>;
+  rebaseBranch(req: RebaseBranchRequestDto): Promise<Result<BranchOperationResultDto, AppError>>;
+  cherryPickCommit(req: CherryPickRequestDto): Promise<Result<BranchOperationResultDto, AppError>>;
+  abortOperation(
+    req: AbortOperationRequestDto,
+  ): Promise<Result<BranchOperationResultDto, AppError>>;
   createChangelist(req: CreateChangelistRequestDto): Promise<Result<ChangelistDto[], AppError>>;
   moveFileToChangelist(
     req: MoveFileToChangelistRequestDto,

@@ -91,6 +91,7 @@ export class GitCliRunner {
       env: {
         ...process.env,
         GIT_TERMINAL_PROMPT: '0',
+        GIT_EDITOR: 'true',
         LC_ALL: 'C',
       },
     });
@@ -124,8 +125,12 @@ export class GitCliRunner {
       );
     }
 
-    const stderrText = (execErr.stderr ?? execErr.message ?? 'Git command failed').trim();
-    return err(gitCommandError(`git ${args[0] ?? ''} failed`, stderrText));
+    const combinedOutput = [execErr.stderr, execErr.stdout]
+      .map((part) => (part ?? '').trim())
+      .filter((part) => part.length > 0)
+      .join('\n');
+    const detailsText = combinedOutput || (execErr.message ?? 'Git command failed').trim();
+    return err(gitCommandError(`git ${args[0] ?? ''} failed`, detailsText));
   }
 
   private async discoverWindowsGit(): Promise<string | null> {

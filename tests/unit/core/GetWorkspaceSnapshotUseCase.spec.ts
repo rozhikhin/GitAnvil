@@ -69,6 +69,13 @@ function createMocks(): { git: GitRepositoryPort; store: WorkspaceStorePort } {
     getFileDiff: vi.fn(),
     getShelfEntries: vi.fn().mockResolvedValue(ok([])),
     commitChanges: vi.fn().mockResolvedValue(ok('abcdef1234567890')),
+    checkout: vi.fn(),
+    createBranch: vi.fn(),
+    deleteBranch: vi.fn(),
+    mergeBranch: vi.fn(),
+    rebaseBranch: vi.fn(),
+    cherryPickCommit: vi.fn(),
+    abortOperation: vi.fn(),
   };
 
   const store: WorkspaceStorePort = {

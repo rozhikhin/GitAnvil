@@ -1,17 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AbortOperationRequestSchema,
+  ActiveGitOperationSchema,
+  BranchOperationResultSchema,
+  CheckoutRequestSchema,
+  CherryPickRequestSchema,
   CommitRequestSchema,
+  CreateBranchRequestSchema,
   CreateChangelistRequestSchema,
+  DeleteBranchRequestSchema,
   DeleteChangelistRequestSchema,
   GetCommitDetailsRequestSchema,
   GetFileDiffRequestSchema,
   GetSnapshotRequestSchema,
+  MergeBranchRequestSchema,
   MoveFileToChangelistRequestSchema,
   OpenRepositoryRequestSchema,
+  RebaseBranchRequestSchema,
+  RepositoryInfoSchema,
   SetActiveChangelistRequestSchema,
   SetThemeRequestSchema,
 } from '@shared/ipc/schemas';
 import { IPC_CHANNELS } from '@shared/ipc/channels';
+import { branchNotMergedError, dirtyWorkingTreeError } from '@shared/kernel/errors';
 
 describe('IPC Channels & Zod Schemas', () => {
   it('defines unique channel strings', () => {
@@ -131,5 +142,100 @@ describe('IPC Channels & Zod Schemas', () => {
 
     expect(SetThemeRequestSchema.safeParse({ theme: 'dark' }).success).toBe(true);
     expect(SetThemeRequestSchema.safeParse({ theme: 'solarized' }).success).toBe(false);
+  });
+
+  it('validates branch operation schemas, activeOperation, and domain error helpers', () => {
+    expect(ActiveGitOperationSchema.safeParse('merge').success).toBe(true);
+    expect(ActiveGitOperationSchema.safeParse('rebase').success).toBe(true);
+    expect(ActiveGitOperationSchema.safeParse('cherry-pick').success).toBe(true);
+    expect(ActiveGitOperationSchema.safeParse('bisect').success).toBe(false);
+
+    expect(
+      RepositoryInfoSchema.safeParse({
+        id: 'repo-1',
+        name: 'GitAnvil',
+        path: '/repos/gitanvil',
+        isDemo: false,
+        currentBranch: 'main',
+        headCommitHash: 'abcdef1',
+        isDetachedHead: false,
+        ahead: 0,
+        behind: 0,
+        activeOperation: 'merge',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      CheckoutRequestSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+        target: 'main',
+        kind: 'branch',
+      }).success,
+    ).toBe(true);
+    expect(
+      CheckoutRequestSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+        target: '   ',
+      }).success,
+    ).toBe(false);
+
+    const parsedCreate = CreateBranchRequestSchema.safeParse({
+      repoPath: 'demo://gitanvil',
+      name: 'feat/new',
+      startPoint: 'main',
+    });
+    expect(parsedCreate.success).toBe(true);
+    if (parsedCreate.success) {
+      expect(parsedCreate.data.checkout).toBe(true);
+    }
+
+    const parsedDelete = DeleteBranchRequestSchema.safeParse({
+      repoPath: 'demo://gitanvil',
+      name: 'feat/old',
+    });
+    expect(parsedDelete.success).toBe(true);
+    if (parsedDelete.success) {
+      expect(parsedDelete.data.force).toBe(false);
+    }
+
+    expect(
+      MergeBranchRequestSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+        sourceBranch: 'feat/new',
+        noFastForward: true,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      RebaseBranchRequestSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+        ontoBranch: 'main',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      CherryPickRequestSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+        commitHash: 'abc',
+      }).success,
+    ).toBe(false);
+    expect(
+      CherryPickRequestSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+        commitHash: 'abcd123',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      AbortOperationRequestSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+        operation: 'rebase',
+      }).success,
+    ).toBe(true);
+
+    expect(BranchOperationResultSchema.shape.summary).toBeDefined();
+
+    expect(dirtyWorkingTreeError('Dirty tree').code).toBe('DIRTY_WORKING_TREE');
+    expect(branchNotMergedError('feat/wip').code).toBe('BRANCH_NOT_MERGED');
   });
 });

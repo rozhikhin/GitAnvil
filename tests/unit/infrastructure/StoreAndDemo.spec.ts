@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { JsonWorkspaceStore } from '@infra/persistence/JsonWorkspaceStore';
 import { DemoRepositoryAdapter } from '@infra/fixtures/DemoRepositoryAdapter';
-import { isOk } from '@shared/kernel/result';
+import { isErr, isOk } from '@shared/kernel/result';
 
 const tempDirs: string[] = [];
 
@@ -122,5 +122,87 @@ describe('DemoRepositoryAdapter', () => {
       { stashRef: 'shelf-1' },
     );
     expect(isOk(shelfDiff) && shelfDiff.value.hunks.length).toBeGreaterThan(0);
+  });
+
+  it('supports checkout, createBranch, deleteBranch, mergeBranch, rebaseBranch, cherryPickCommit, and abortOperation in Demo mode', async () => {
+    const adapter = new DemoRepositoryAdapter();
+
+    // Checkout existing local branch
+    const checkoutMain = await adapter.checkout('demo://gitanvil', {
+      target: 'main',
+      kind: 'branch',
+    });
+    expect(isOk(checkoutMain)).toBe(true);
+    const infoMain = await adapter.getRepositoryInfo('demo://gitanvil');
+    expect(isOk(infoMain) && infoMain.value.currentBranch).toBe('main');
+
+    // Create branch without checkout, then with checkout
+    const createNoCheckout = await adapter.createBranch('demo://gitanvil', {
+      name: 'feature/demo-draft',
+      checkout: false,
+    });
+    expect(isOk(createNoCheckout)).toBe(true);
+    const infoStillMain = await adapter.getRepositoryInfo('demo://gitanvil');
+    expect(isOk(infoStillMain) && infoStillMain.value.currentBranch).toBe('main');
+
+    const createAndCheckout = await adapter.createBranch('demo://gitanvil', {
+      name: 'feature/demo-active',
+      checkout: true,
+    });
+    expect(isOk(createAndCheckout)).toBe(true);
+    const infoActive = await adapter.getRepositoryInfo('demo://gitanvil');
+    expect(isOk(infoActive) && infoActive.value.currentBranch).toBe('feature/demo-active');
+
+    // Commit on feature/demo-active so it diverges from main
+    await adapter.commitChanges('demo://gitanvil', {
+      message: 'feat: demo branch work',
+      paths: ['src/renderer/features/log/CommitGraphSvg.tsx'],
+    });
+
+    // Switch back to main and test unmerged delete (-d) -> BRANCH_NOT_MERGED, then -D
+    await adapter.checkout('demo://gitanvil', { target: 'main', kind: 'branch' });
+    const unmergedDelete = await adapter.deleteBranch('demo://gitanvil', {
+      name: 'feature/demo-active',
+      force: false,
+    });
+    expect(isErr(unmergedDelete) && unmergedDelete.error.code).toBe('BRANCH_NOT_MERGED');
+
+    // Merge feature/demo-active into main with --no-ff, then delete safely
+    const mergeRes = await adapter.mergeBranch('demo://gitanvil', {
+      sourceBranch: 'feature/demo-active',
+      noFastForward: true,
+    });
+    expect(isOk(mergeRes)).toBe(true);
+
+    const safeDelete = await adapter.deleteBranch('demo://gitanvil', {
+      name: 'feature/demo-active',
+      force: false,
+    });
+    expect(isOk(safeDelete)).toBe(true);
+
+    // Cherry-pick and rebase on feature/demo-draft
+    await adapter.checkout('demo://gitanvil', { target: 'feature/demo-draft', kind: 'branch' });
+    const cherryRes = await adapter.cherryPickCommit('demo://gitanvil', {
+      commitHash: 'b5e5a6b',
+    });
+    expect(isOk(cherryRes)).toBe(true);
+
+    const rebaseRes = await adapter.rebaseBranch('demo://gitanvil', {
+      ontoBranch: 'main',
+    });
+    expect(isOk(rebaseRes)).toBe(true);
+
+    // Detached HEAD checkout on commit hash
+    const detachRes = await adapter.checkout('demo://gitanvil', {
+      target: 'e8b2d3c',
+      kind: 'commit',
+    });
+    expect(isOk(detachRes)).toBe(true);
+    const detachedInfo = await adapter.getRepositoryInfo('demo://gitanvil');
+    expect(isOk(detachedInfo) && detachedInfo.value.isDetachedHead).toBe(true);
+
+    // Abort operation resets activeOperation cleanly
+    const abortRes = await adapter.abortOperation('demo://gitanvil', 'merge');
+    expect(isOk(abortRes)).toBe(true);
   });
 });
