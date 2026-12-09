@@ -411,4 +411,50 @@ describe('DemoRepositoryAdapter', () => {
       expect(blameRes.value.lines[0]?.isUncommitted).toBe(false);
     }
   });
+
+  it('supports submodule init/update and worktree list/add/switch/remove in Demo mode', async () => {
+    const adapter = new DemoRepositoryAdapter();
+
+    const subsBefore = await adapter.listSubmodules('demo://gitanvil');
+    expect(isOk(subsBefore) && subsBefore.value.map((s) => s.state)).toEqual([
+      'clean',
+      'uninitialized',
+    ]);
+
+    const initRes = await adapter.initSubmodule('demo://gitanvil', { path: 'libs/git-fixtures' });
+    expect(isOk(initRes)).toBe(true);
+
+    const updateRes = await adapter.updateSubmodule('demo://gitanvil', {
+      path: 'libs/git-fixtures',
+      init: true,
+      recursive: false,
+    });
+    expect(isOk(updateRes)).toBe(true);
+
+    const subsAfter = await adapter.listSubmodules('demo://gitanvil');
+    expect(isOk(subsAfter) && subsAfter.value.every((s) => s.state === 'clean')).toBe(true);
+
+    const wtsBefore = await adapter.listWorktrees('demo://gitanvil');
+    expect(isOk(wtsBefore) && wtsBefore.value).toHaveLength(2);
+
+    const addWtRes = await adapter.addWorktree('demo://gitanvil', {
+      path: '../wt-hotfix',
+      newBranch: 'hotfix/demo',
+    });
+    expect(isOk(addWtRes)).toBe(true);
+
+    const wtsFromNew = await adapter.listWorktrees('demo://gitanvil-wt-hotfix');
+    expect(isOk(wtsFromNew) && wtsFromNew.value.find((w) => w.isCurrent)?.path).toBe(
+      'demo://gitanvil-wt-hotfix',
+    );
+
+    const wtInfo = await adapter.getRepositoryInfo('demo://gitanvil-wt-hotfix');
+    expect(isOk(wtInfo) && wtInfo.value.currentBranch).toBe('hotfix/demo');
+
+    const removeRes = await adapter.removeWorktree('demo://gitanvil', {
+      worktreePath: 'demo://gitanvil-wt-hotfix',
+      force: false,
+    });
+    expect(isOk(removeRes)).toBe(true);
+  });
 });

@@ -15,6 +15,7 @@ const DIRTY_PATTERNS = [
   /your index contains uncommitted changes/i,
   /local changes.*would be overwritten/i,
   /cannot (?:pull with )?rebase: you have unstaged changes/i,
+  /contains modified or untracked files/i,
 ];
 
 const CONFLICT_PATTERNS = [

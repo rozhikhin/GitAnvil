@@ -18,6 +18,8 @@ import type { FileHistoryResult } from '@core/history/domain/entities/FileHistor
 import type { AppError } from '@shared/kernel/errors';
 import type { Result } from '@shared/kernel/result';
 import type { ActiveGitOperation, RepositoryInfo } from '../entities/RepositoryInfo';
+import type { SubmoduleInfo } from '../entities/SubmoduleInfo';
+import type { WorktreeInfo } from '../entities/WorktreeInfo';
 
 export type DiffScope = 'head' | 'unstaged' | 'staged';
 
@@ -136,6 +138,28 @@ export interface ExecuteInteractiveRebaseInput {
   readonly messageQueue: readonly (string | null)[];
 }
 
+export interface InitSubmoduleInput {
+  readonly path?: string;
+}
+
+export interface UpdateSubmoduleInput {
+  readonly path?: string;
+  readonly init: boolean;
+  readonly recursive: boolean;
+}
+
+export interface AddWorktreeInput {
+  readonly path: string;
+  readonly branch?: string;
+  readonly newBranch?: string;
+  readonly detach?: boolean;
+}
+
+export interface RemoveWorktreeInput {
+  readonly worktreePath: string;
+  readonly force: boolean;
+}
+
 /**
  * Hexagonal port abstracting Git repository operations away from CLI / libgit2 / demo backends.
  */
@@ -246,5 +270,23 @@ export interface GitRepositoryPort {
   applyPatch(
     repoPath: string,
     input: ApplyPatchInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>>;
+  listSubmodules(repoPath: string): Promise<Result<SubmoduleInfo[], AppError>>;
+  initSubmodule(
+    repoPath: string,
+    input: InitSubmoduleInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>>;
+  updateSubmodule(
+    repoPath: string,
+    input: UpdateSubmoduleInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>>;
+  listWorktrees(repoPath: string): Promise<Result<WorktreeInfo[], AppError>>;
+  addWorktree(
+    repoPath: string,
+    input: AddWorktreeInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>>;
+  removeWorktree(
+    repoPath: string,
+    input: RemoveWorktreeInput,
   ): Promise<Result<BranchOperationOutcome, AppError>>;
 }

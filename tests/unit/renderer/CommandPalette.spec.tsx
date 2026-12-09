@@ -143,6 +143,9 @@ describe('CommandPalette', () => {
     const onOpenConflictResolver = vi.fn();
     const onContinueOperation = vi.fn();
     const onSkipOperation = vi.fn();
+    const onSwitchTool = vi.fn();
+    const onInitAllSubmodules = vi.fn();
+    const onUpdateSubmodulesRecursive = vi.fn();
 
     render(
       <CommandPalette
@@ -152,7 +155,7 @@ describe('CommandPalette', () => {
         activeOperation="rebase"
         conflictedCount={2}
         onClose={vi.fn()}
-        onSwitchTool={vi.fn()}
+        onSwitchTool={onSwitchTool}
         onToggleBranches={vi.fn()}
         onToggleTheme={vi.fn()}
         onOpenLocalRepo={vi.fn()}
@@ -164,6 +167,8 @@ describe('CommandPalette', () => {
         onOpenConflictResolver={onOpenConflictResolver}
         onContinueOperation={onContinueOperation}
         onSkipOperation={onSkipOperation}
+        onInitAllSubmodules={onInitAllSubmodules}
+        onUpdateSubmodulesRecursive={onUpdateSubmodulesRecursive}
       />,
     );
 
@@ -186,5 +191,14 @@ describe('CommandPalette', () => {
 
     await user.click(screen.getByRole('button', { name: /Git: Skip rebase/i }));
     expect(onSkipOperation).toHaveBeenCalledWith('rebase');
+
+    await user.click(screen.getByRole('button', { name: /View: Submodules & Worktrees/i }));
+    expect(onSwitchTool).toHaveBeenCalledWith('workspace');
+
+    await user.click(screen.getByRole('button', { name: /Git: Init All Submodules/i }));
+    expect(onInitAllSubmodules).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: /Git: Update Submodules/i }));
+    expect(onUpdateSubmodulesRecursive).toHaveBeenCalledTimes(1);
   });
 });

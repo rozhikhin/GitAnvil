@@ -12,6 +12,15 @@ describe('GitErrorClassifier', () => {
     const mapped = classifyGitError('checkout', raw);
     expect(mapped.code).toBe('DIRTY_WORKING_TREE');
     expect(mapped.details).toContain('README.md');
+
+    const worktreeDirty = classifyGitError(
+      'removeWorktree',
+      gitCommandError(
+        'git worktree failed',
+        "fatal: '../wt-dirty' contains modified or untracked files, use --force to delete it",
+      ),
+    );
+    expect(worktreeDirty.code).toBe('DIRTY_WORKING_TREE');
   });
 
   it('classifies merge/rebase/cherry-pick conflict output as CONFLICT_ERROR with file list', () => {

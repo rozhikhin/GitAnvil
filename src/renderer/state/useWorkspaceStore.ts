@@ -17,14 +17,16 @@ import type {
   PullStrategyDto,
   RecentRepositoryDto,
   RemoteProgressEventDto,
+  SubmoduleInfoDto,
   ThemeMode,
   WorkspaceSnapshotDto,
+  WorktreeInfoDto,
 } from '@shared/ipc/schemas';
 import type { AppError, AppErrorCode } from '@shared/kernel/errors';
 import { isErr, type Result } from '@shared/kernel/result';
 import { gitAnvilClient } from '../services/gitAnvilClient';
 
-export type ActiveToolTab = 'log' | 'commit' | 'shelf';
+export type ActiveToolTab = 'log' | 'commit' | 'shelf' | 'workspace';
 export type DiffViewMode = 'side-by-side' | 'unified';
 
 let snapshotSeq = 0;
@@ -37,6 +39,8 @@ let rebaseSeq = 0;
 let fileHistorySeq = 0;
 let fileHistoryDiffSeq = 0;
 let fileBlameSeq = 0;
+let submodulesSeq = 0;
+let worktreesSeq = 0;
 
 export interface WorkspaceState {
   loading: boolean;
@@ -88,6 +92,11 @@ export interface WorkspaceState {
   fileHistoryDiffMode: DiffViewMode;
   fileBlame: FileBlameResultDto | null;
   fileInspectorLoading: boolean;
+
+  submodules: SubmoduleInfoDto[];
+  worktrees: WorktreeInfoDto[];
+  submodulesLoading: boolean;
+  worktreesLoading: boolean;
 
   commandPaletteOpen: boolean;
 
@@ -166,6 +175,27 @@ export interface WorkspaceState {
     selectedLineIndices?: number[],
   ): Promise<boolean>;
   setRemoteProgress(event: RemoteProgressEventDto | null): void;
+  loadSubmodules(): Promise<void>;
+  loadWorktrees(): Promise<void>;
+  loadWorkspaceTopology(): Promise<void>;
+  initSubmodule(path?: string): Promise<boolean>;
+  updateSubmodule(options?: {
+    path?: string;
+    init?: boolean;
+    recursive?: boolean;
+  }): Promise<boolean>;
+  addWorktree(input: {
+    path: string;
+    branch?: string;
+    newBranch?: string;
+    detach?: boolean;
+  }): Promise<boolean>;
+  removeWorktree(
+    worktreePath: string,
+    force?: boolean,
+  ): Promise<{ ok: boolean; errorCode?: AppErrorCode; errorMessage?: string }>;
+  switchWorktree(worktreePath: string): Promise<void>;
+  browseDirectory(): Promise<string | null>;
   setCommandPaletteOpen(open: boolean): void;
   clearError(): void;
 }
@@ -279,6 +309,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     fileBlame: null,
     fileInspectorLoading: false,
 
+    submodules: [],
+    worktrees: [],
+    submodulesLoading: false,
+    worktreesLoading: false,
+
     commandPaletteOpen: false,
 
     async initialize() {
@@ -358,12 +393,19 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       await Promise.all([
         visibleCommit ? get().selectCommit(visibleCommit) : Promise.resolve(),
         nextCommitFile ? get().openWorkingTreeDiff(nextCommitFile) : Promise.resolve(),
+        get().activeTool === 'workspace' ? get().loadWorkspaceTopology() : Promise.resolve(),
       ]);
     },
 
     async openRepository(repoPath: string) {
       const seq = ++snapshotSeq;
-      set({ loading: true, error: null, commitFilter: {} });
+      set({
+        loading: true,
+        error: null,
+        commitFilter: {},
+        submodules: [],
+        worktrees: [],
+      });
       const res = await gitAnvilClient.openRepository({ repoPath });
       if (seq !== snapshotSeq) return;
 
@@ -407,6 +449,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       await Promise.all([
         firstCommit ? get().selectCommit(firstCommit) : Promise.resolve(),
         firstChange ? get().openWorkingTreeDiff(firstChange) : Promise.resolve(),
+        get().activeTool === 'workspace' ? get().loadWorkspaceTopology() : Promise.resolve(),
       ]);
     },
 
@@ -432,6 +475,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
 
     setActiveTool(tool: ActiveToolTab) {
       set({ activeTool: tool });
+      if (tool === 'workspace') {
+        void get().loadWorkspaceTopology();
+      }
     },
 
     toggleBranchesPane() {
@@ -1184,6 +1230,112 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         return;
       }
       set({ remoteProgress: event });
+    },
+
+    async loadSubmodules() {
+      const seq = ++submodulesSeq;
+      const repoPath = get().activeRepoPath;
+      set({ submodulesLoading: true });
+      const res = await gitAnvilClient.listSubmodules({ repoPath });
+      if (seq !== submodulesSeq) return;
+      if (isErr(res)) {
+        set({ submodulesLoading: false, error: res.error.message, errorCode: res.error.code });
+        return;
+      }
+      set({ submodulesLoading: false, submodules: res.value });
+    },
+
+    async loadWorktrees() {
+      const seq = ++worktreesSeq;
+      const repoPath = get().activeRepoPath;
+      set({ worktreesLoading: true });
+      const res = await gitAnvilClient.listWorktrees({ repoPath });
+      if (seq !== worktreesSeq) return;
+      if (isErr(res)) {
+        set({ worktreesLoading: false, error: res.error.message, errorCode: res.error.code });
+        return;
+      }
+      set({ worktreesLoading: false, worktrees: res.value });
+    },
+
+    async loadWorkspaceTopology() {
+      await Promise.all([get().loadSubmodules(), get().loadWorktrees()]);
+    },
+
+    async initSubmodule(path?: string) {
+      const result = await runBranchMutation(() =>
+        gitAnvilClient.initSubmodule({
+          repoPath: get().activeRepoPath,
+          ...(path !== undefined ? { path } : {}),
+        }),
+      );
+      if (result.ok) {
+        await get().loadWorkspaceTopology();
+      }
+      return result.ok;
+    },
+
+    async updateSubmodule(options?: { path?: string; init?: boolean; recursive?: boolean }) {
+      const result = await runBranchMutation(() =>
+        gitAnvilClient.updateSubmodule({
+          repoPath: get().activeRepoPath,
+          ...(options?.path !== undefined ? { path: options.path } : {}),
+          init: options?.init ?? false,
+          recursive: options?.recursive ?? false,
+        }),
+      );
+      if (result.ok) {
+        await get().loadWorkspaceTopology();
+      }
+      return result.ok;
+    },
+
+    async addWorktree(input: {
+      path: string;
+      branch?: string;
+      newBranch?: string;
+      detach?: boolean;
+    }) {
+      const result = await runBranchMutation(() =>
+        gitAnvilClient.addWorktree({
+          repoPath: get().activeRepoPath,
+          path: input.path,
+          ...(input.branch !== undefined ? { branch: input.branch } : {}),
+          ...(input.newBranch !== undefined ? { newBranch: input.newBranch } : {}),
+          ...(input.detach !== undefined ? { detach: input.detach } : {}),
+        }),
+      );
+      if (result.ok) {
+        await get().loadWorkspaceTopology();
+      }
+      return result.ok;
+    },
+
+    async removeWorktree(worktreePath: string, force = false) {
+      const result = await runBranchMutation(() =>
+        gitAnvilClient.removeWorktree({
+          repoPath: get().activeRepoPath,
+          worktreePath,
+          force,
+        }),
+      );
+      if (result.ok) {
+        await get().loadWorkspaceTopology();
+      }
+      return result;
+    },
+
+    async switchWorktree(worktreePath: string) {
+      await get().openRepository(worktreePath);
+    },
+
+    async browseDirectory() {
+      const res = await gitAnvilClient.selectDirectory();
+      if (isErr(res)) {
+        set({ error: res.error.message, errorCode: res.error.code });
+        return null;
+      }
+      return res.value;
     },
 
     setCommandPaletteOpen(open: boolean) {

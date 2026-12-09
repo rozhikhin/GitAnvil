@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import { IPC_CHANNELS } from '@shared/ipc/channels';
 import {
   AbortOperationRequestSchema,
+  AddWorktreeRequestSchema,
   ApplyHunkRequestSchema,
   ApplyShelfRequestSchema,
   CheckoutRequestSchema,
@@ -24,6 +25,9 @@ import {
   GetFileHistoryRequestSchema,
   GetInteractiveRebasePlanRequestSchema,
   GetSnapshotRequestSchema,
+  InitSubmoduleRequestSchema,
+  ListSubmodulesRequestSchema,
+  ListWorktreesRequestSchema,
   MergeBranchRequestSchema,
   MoveFileToChangelistRequestSchema,
   OpenRepositoryRequestSchema,
@@ -31,10 +35,12 @@ import {
   PushRequestSchema,
   RebaseBranchRequestSchema,
   type RemoteProgressEventDto,
+  RemoveWorktreeRequestSchema,
   ResolveConflictRequestSchema,
   SetActiveChangelistRequestSchema,
   SetThemeRequestSchema,
   SkipOperationRequestSchema,
+  UpdateSubmoduleRequestSchema,
 } from '@shared/ipc/schemas';
 import { unexpectedError, validationError, type AppError } from '@shared/kernel/errors';
 import { err, ok, type Result } from '@shared/kernel/result';
@@ -382,6 +388,62 @@ export function registerIpcHandlers(
           action,
           ...(selectedLineIndices !== undefined ? { selectedLineIndices } : {}),
         }),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.GIT_SUBMODULES_LIST, (_event, rawInput) =>
+    withValidatedInput(ListSubmodulesRequestSchema, rawInput, ({ repoPath }) =>
+      container.listSubmodules(repoPath),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.GIT_SUBMODULES_INIT, (_event, rawInput) =>
+    withValidatedInput(InitSubmoduleRequestSchema, rawInput, ({ repoPath, path }) =>
+      container.initSubmodule({
+        repoPath,
+        ...(path !== undefined ? { path } : {}),
+      }),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.GIT_SUBMODULES_UPDATE, (_event, rawInput) =>
+    withValidatedInput(
+      UpdateSubmoduleRequestSchema,
+      rawInput,
+      ({ repoPath, path, init, recursive }) =>
+        container.updateSubmodule({
+          repoPath,
+          ...(path !== undefined ? { path } : {}),
+          init,
+          recursive,
+        }),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.GIT_WORKTREES_LIST, (_event, rawInput) =>
+    withValidatedInput(ListWorktreesRequestSchema, rawInput, ({ repoPath }) =>
+      container.listWorktrees(repoPath),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.GIT_WORKTREES_ADD, (_event, rawInput) =>
+    withValidatedInput(
+      AddWorktreeRequestSchema,
+      rawInput,
+      ({ repoPath, path, branch, newBranch, detach }) =>
+        container.addWorktree({
+          repoPath,
+          path,
+          ...(branch !== undefined ? { branch } : {}),
+          ...(newBranch !== undefined ? { newBranch } : {}),
+          ...(detach !== undefined ? { detach } : {}),
+        }),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.GIT_WORKTREES_REMOVE, (_event, rawInput) =>
+    withValidatedInput(RemoveWorktreeRequestSchema, rawInput, ({ repoPath, worktreePath, force }) =>
+      container.removeWorktree({ repoPath, worktreePath, force }),
     ),
   );
 }

@@ -1,4 +1,4 @@
-import { GitBranch, GitCommitHorizontal, History, Layers } from 'lucide-react';
+import { FolderGit2, GitBranch, GitCommitHorizontal, History, Layers } from 'lucide-react';
 import type { ActiveToolTab } from '../../state/useWorkspaceStore';
 
 interface ToolStripeProps {
@@ -80,6 +80,17 @@ export function ToolStripe({
             {shelfCount}
           </span>
         )}
+      </button>
+
+      <button
+        type="button"
+        title="Submodules & Worktrees"
+        aria-label="Submodules & Worktrees"
+        aria-pressed={activeTool === 'workspace'}
+        onClick={() => onSelectTool('workspace')}
+        className={itemClass(activeTool === 'workspace')}
+      >
+        <FolderGit2 size={17} />
       </button>
 
       <div className="my-1 h-px w-6" style={{ backgroundColor: 'var(--border-subtle)' }} />

@@ -269,6 +269,65 @@ function installMockBridge(): GitAnvilApi & {
         progressListener = null;
       };
     }),
+    listSubmodules: vi.fn().mockResolvedValue(
+      ok([
+        {
+          name: 'design-tokens',
+          path: 'libs/design-tokens',
+          url: 'https://github.com/gitanvil/design-tokens.git',
+          commitHash: '1111222233334444555566667777888899990000',
+          shortHash: '1111222',
+          state: 'clean',
+          describe: 'v1.0.0',
+        },
+      ]),
+    ),
+    initSubmodule: vi
+      .fn()
+      .mockResolvedValue(ok({ summary: 'Initialized submodules', snapshot: sampleSnapshot })),
+    updateSubmodule: vi
+      .fn()
+      .mockResolvedValue(ok({ summary: 'Updated submodules', snapshot: sampleSnapshot })),
+    listWorktrees: vi.fn().mockResolvedValue(
+      ok([
+        {
+          path: 'demo://gitanvil',
+          name: 'GitAnvil Demo',
+          headCommitHash: 'aaaa1111',
+          shortHash: 'aaaa111',
+          branch: 'main',
+          isBare: false,
+          isDetached: false,
+          isMain: true,
+          isCurrent: true,
+          isLocked: false,
+          lockReason: null,
+          isPrunable: false,
+          prunableReason: null,
+        },
+        {
+          path: 'demo://gitanvil-wt-release',
+          name: 'gitanvil-wt-release',
+          headCommitHash: 'bbbb2222',
+          shortHash: 'bbbb222',
+          branch: 'release/0.2',
+          isBare: false,
+          isDetached: false,
+          isMain: false,
+          isCurrent: false,
+          isLocked: false,
+          lockReason: null,
+          isPrunable: false,
+          prunableReason: null,
+        },
+      ]),
+    ),
+    addWorktree: vi
+      .fn()
+      .mockResolvedValue(ok({ summary: 'Added worktree', snapshot: sampleSnapshot })),
+    removeWorktree: vi
+      .fn()
+      .mockResolvedValue(ok({ summary: 'Removed worktree', snapshot: sampleSnapshot })),
     createChangelist: vi.fn(),
     moveFileToChangelist: vi.fn(),
     setActiveChangelist: vi.fn(),
@@ -634,5 +693,25 @@ describe('App Workbench', () => {
         screen.queryByRole('dialog', { name: 'File History and Annotate' }),
       ).not.toBeInTheDocument();
     });
+  });
+
+  it('opens Submodules & Worktrees from ToolStripe and switches to a linked worktree', async () => {
+    const user = userEvent.setup();
+    const api = installMockBridge();
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Submodules & Worktrees' })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Submodules & Worktrees' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('libs/design-tokens')).toBeInTheDocument();
+      expect(screen.getByText('gitanvil-wt-release')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Switch to gitanvil-wt-release' }));
+    expect(api.openRepository).toHaveBeenCalledWith({ repoPath: 'demo://gitanvil-wt-release' });
   });
 });

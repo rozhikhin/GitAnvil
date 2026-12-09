@@ -322,4 +322,33 @@ describe('Main Composition Root (createAppContainer)', () => {
     });
     expect(isOk(blame) && blame.value.lines.length).toBeGreaterThanOrEqual(2);
   });
+
+  it('lists submodules and manages worktrees end-to-end through createAppContainer', async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'gitanvil-container-topology-'));
+    cleanups.push(() => rm(tempDir, { recursive: true, force: true }));
+
+    const repo = await createTempGitRepo();
+    cleanups.push(repo.cleanup);
+
+    const container = createAppContainer(join(tempDir, 'workspace.json'), '0.2.0');
+    const subs = await container.listSubmodules(repo.path);
+    expect(isOk(subs) && subs.value).toEqual([]);
+
+    const wtDir = join(tempDir, 'linked-wt');
+    const added = await container.addWorktree({
+      repoPath: repo.path,
+      path: wtDir,
+      newBranch: 'feat/container-wt',
+    });
+    expect(isOk(added)).toBe(true);
+
+    const listed = await container.listWorktrees(repo.path);
+    expect(isOk(listed) && listed.value.some((w) => w.branch === 'feat/container-wt')).toBe(true);
+
+    const removed = await container.removeWorktree({
+      repoPath: repo.path,
+      worktreePath: wtDir,
+    });
+    expect(isOk(removed)).toBe(true);
+  });
 });

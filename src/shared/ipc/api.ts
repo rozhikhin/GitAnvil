@@ -2,6 +2,7 @@ import type { AppError } from '../kernel/errors';
 import type { Result } from '../kernel/result';
 import type {
   AbortOperationRequestDto,
+  AddWorktreeRequestDto,
   ApplyHunkRequestDto,
   ApplyShelfRequestDto,
   BranchOperationResultDto,
@@ -31,8 +32,11 @@ import type {
   GetFileHistoryRequestDto,
   GetInteractiveRebasePlanRequestDto,
   GetSnapshotRequestDto,
+  InitSubmoduleRequestDto,
   InitialWorkspaceStateDto,
   InteractiveRebasePlanDto,
+  ListSubmodulesRequestDto,
+  ListWorktreesRequestDto,
   MergeBranchRequestDto,
   MoveFileToChangelistRequestDto,
   OpenRepositoryRequestDto,
@@ -40,12 +44,16 @@ import type {
   PushRequestDto,
   RebaseBranchRequestDto,
   RemoteProgressEventDto,
+  RemoveWorktreeRequestDto,
   ResolveConflictRequestDto,
   SetActiveChangelistRequestDto,
   SetThemeRequestDto,
   SkipOperationRequestDto,
+  SubmoduleInfoDto,
   ThemeMode,
+  UpdateSubmoduleRequestDto,
   WorkspaceSnapshotDto,
+  WorktreeInfoDto,
 } from './schemas';
 
 export interface GitAnvilApi {
@@ -89,6 +97,16 @@ export interface GitAnvilApi {
   pull(req: PullRequestDto): Promise<Result<BranchOperationResultDto, AppError>>;
   push(req: PushRequestDto): Promise<Result<BranchOperationResultDto, AppError>>;
   onRemoteProgress(listener: (event: RemoteProgressEventDto) => void): () => void;
+  listSubmodules(req: ListSubmodulesRequestDto): Promise<Result<SubmoduleInfoDto[], AppError>>;
+  initSubmodule(req: InitSubmoduleRequestDto): Promise<Result<BranchOperationResultDto, AppError>>;
+  updateSubmodule(
+    req: UpdateSubmoduleRequestDto,
+  ): Promise<Result<BranchOperationResultDto, AppError>>;
+  listWorktrees(req: ListWorktreesRequestDto): Promise<Result<WorktreeInfoDto[], AppError>>;
+  addWorktree(req: AddWorktreeRequestDto): Promise<Result<BranchOperationResultDto, AppError>>;
+  removeWorktree(
+    req: RemoveWorktreeRequestDto,
+  ): Promise<Result<BranchOperationResultDto, AppError>>;
   createChangelist(req: CreateChangelistRequestDto): Promise<Result<ChangelistDto[], AppError>>;
   moveFileToChangelist(
     req: MoveFileToChangelistRequestDto,

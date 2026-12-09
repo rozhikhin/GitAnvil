@@ -67,3 +67,13 @@ The workbench `TopToolbar` SHALL expose `Fetch`, `Pull`, and `Push` actions disp
 - **GIVEN** an active repository with a configured remote and `ahead`/`behind` indicators
 - **WHEN** a `push` fails with `NON_FAST_FORWARD`
 - **THEN** the workbench displays the error alert with `Pull` and `Force Push (--force-with-lease)` actions while clearing any active progress indicator
+
+### Requirement: Linked Worktree & Submodule Workspace Switching
+
+The repository workspace SHALL validate and open both linked Git worktrees (including demo worktree targets such as `demo://gitanvil-wt-release`) and initialized local Git submodules via `openRepository`, updating the active branch, repository name, and snapshot state.
+
+#### Scenario: Quick-switch to a linked worktree in Demo or local Git
+
+- **GIVEN** a repository with multiple worktrees
+- **WHEN** `openRepository` is invoked with a linked worktree path
+- **THEN** the workbench loads the target worktree's branch and workspace snapshot as the active repository

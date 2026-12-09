@@ -81,6 +81,12 @@ function createMocks() {
     applyShelf: vi.fn(),
     dropShelf: vi.fn(),
     applyPatch: vi.fn(),
+    listSubmodules: vi.fn(),
+    initSubmodule: vi.fn(),
+    updateSubmodule: vi.fn(),
+    listWorktrees: vi.fn(),
+    addWorktree: vi.fn(),
+    removeWorktree: vi.fn(),
   };
 
   return { git, historyResult, blameResult };

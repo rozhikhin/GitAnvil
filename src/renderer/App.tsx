@@ -13,6 +13,7 @@ import { ShelfPanel } from './features/shelf/ShelfPanel';
 import { StatusBar } from './features/workbench/StatusBar';
 import { ToolStripe } from './features/workbench/ToolStripe';
 import { TopToolbar } from './features/workbench/TopToolbar';
+import { SubmodulesWorktreesPanel } from './features/workspace/SubmodulesWorktreesPanel';
 import { gitAnvilClient } from './services/gitAnvilClient';
 import { useWorkspaceStore } from './state/useWorkspaceStore';
 
@@ -59,6 +60,10 @@ export function App() {
     fileHistoryDiffMode,
     fileBlame,
     fileInspectorLoading,
+    submodules,
+    worktrees,
+    submodulesLoading,
+    worktreesLoading,
     commandPaletteOpen,
     initialize,
     refresh,
@@ -113,6 +118,13 @@ export function App() {
     dropShelf,
     applyHunkAction,
     setRemoteProgress,
+    loadWorkspaceTopology,
+    initSubmodule,
+    updateSubmodule,
+    addWorktree,
+    removeWorktree,
+    switchWorktree,
+    browseDirectory,
     setCommandPaletteOpen,
     clearError,
   } = useWorkspaceStore();
@@ -478,7 +490,7 @@ export function App() {
               onDeleteChangelist={deleteChangelist}
               onCommit={commitChanges}
             />
-          ) : (
+          ) : activeTool === 'shelf' ? (
             <ShelfPanel
               entries={snapshot.shelfEntries}
               selectedFilePath={shelfDiffFile}
@@ -490,6 +502,23 @@ export function App() {
               onCreateShelf={(name, includeUntracked) => createShelf(name, { includeUntracked })}
               onApplyShelf={(shelfId, pop) => applyShelf(shelfId, pop)}
               onDropShelf={(shelfId) => dropShelf(shelfId)}
+            />
+          ) : (
+            <SubmodulesWorktreesPanel
+              repoPath={snapshot.repository.path}
+              branches={snapshot.branches}
+              submodules={submodules}
+              worktrees={worktrees}
+              submodulesLoading={submodulesLoading}
+              worktreesLoading={worktreesLoading}
+              onRefresh={loadWorkspaceTopology}
+              onInitSubmodule={initSubmodule}
+              onUpdateSubmodule={updateSubmodule}
+              onOpenSubmodule={switchWorktree}
+              onAddWorktree={addWorktree}
+              onRemoveWorktree={removeWorktree}
+              onSwitchWorktree={switchWorktree}
+              onBrowseDirectory={browseDirectory}
             />
           )}
         </main>
@@ -545,6 +574,8 @@ export function App() {
         onContinueOperation={(op) => void continueOperation(op)}
         onSkipOperation={(op) => void skipOperation(op)}
         onAbortOperation={(op) => void abortOperation(op)}
+        onInitAllSubmodules={() => void initSubmodule()}
+        onUpdateSubmodulesRecursive={() => void updateSubmodule({ init: true, recursive: true })}
         onFetch={() => void fetchRemote(true)}
         onPull={() => void pullRemote('merge')}
         onPullRebase={() => void pullRemote('rebase')}
