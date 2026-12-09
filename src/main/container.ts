@@ -82,6 +82,7 @@ import {
   GetWorkspaceSnapshotUseCase,
   type WorkspaceSnapshot,
 } from '@core/repository/application/GetWorkspaceSnapshotUseCase';
+import { ManageWorkspaceTabsUseCase } from '@core/repository/application/ManageWorkspaceTabsUseCase';
 import {
   ManageSubmodulesUseCase,
   type InitSubmoduleUseCaseInput,
@@ -97,6 +98,7 @@ import type {
   RepositoryInfo,
 } from '@core/repository/domain/entities/RepositoryInfo';
 import type { SubmoduleInfo } from '@core/repository/domain/entities/SubmoduleInfo';
+import type { WorkspaceTabRecord } from '@core/repository/domain/entities/WorkspaceTab';
 import type { WorktreeInfo } from '@core/repository/domain/entities/WorktreeInfo';
 import type {
   AddWorktreeInput,
@@ -124,15 +126,17 @@ import type {
   ResolveConflictInput,
   UpdateSubmoduleInput,
 } from '@core/repository/domain/ports/GitRepositoryPort';
-import type {
-  RecentRepositoryRecord,
-  WorkspaceTheme,
-} from '@core/repository/domain/ports/WorkspaceStorePort';
+import type { WorkspaceTheme } from '@core/repository/domain/ports/WorkspaceStorePort';
+import { WorkspaceTabManager } from '@core/repository/domain/services/WorkspaceTabManager';
 import { DEMO_REPO_NAME, DEMO_REPO_PATH } from '@core/repository/domain/value-objects/RepoPath';
 import { DemoRepositoryAdapter } from '@infra/fixtures/DemoRepositoryAdapter';
 import { GitCliAdapter } from '@infra/git/GitCliAdapter';
 import { JsonWorkspaceStore } from '@infra/persistence/JsonWorkspaceStore';
-import type { InitialWorkspaceStateDto } from '@shared/ipc/schemas';
+import type {
+  InitialWorkspaceStateDto,
+  TabMutationResultDto,
+  WorkspaceTabDto,
+} from '@shared/ipc/schemas';
 import type { AppError } from '@shared/kernel/errors';
 import { isErr, ok, type Result } from '@shared/kernel/result';
 
@@ -389,6 +393,11 @@ class RoutingGitRepositoryAdapter implements GitRepositoryPort {
 export interface AppContainer {
   getInitialState(): Promise<Result<InitialWorkspaceStateDto, AppError>>;
   openRepository(repoPath: string): Promise<Result<WorkspaceSnapshot, AppError>>;
+  activateTab(
+    repoPath: string,
+    includeSnapshot?: boolean,
+  ): Promise<Result<TabMutationResultDto, AppError>>;
+  closeTab(repoPath: string): Promise<Result<TabMutationResultDto, AppError>>;
   switchToDemo(): Promise<Result<WorkspaceSnapshot, AppError>>;
   setTheme(theme: WorkspaceTheme): Promise<Result<WorkspaceTheme, AppError>>;
   getSnapshot(
@@ -471,6 +480,7 @@ export function createAppContainer(workspaceFilePath: string, appVersion: string
   const store = new JsonWorkspaceStore(workspaceFilePath);
 
   const getWorkspaceSnapshot = new GetWorkspaceSnapshotUseCase(gitAdapter, store);
+  const manageWorkspaceTabs = new ManageWorkspaceTabsUseCase(getWorkspaceSnapshot, store);
   const getFileDiffUseCase = new GetFileDiffUseCase(gitAdapter);
   const getFileHistoryUseCase = new GetFileHistoryUseCase(gitAdapter);
   const getFileBlameUseCase = new GetFileBlameUseCase(gitAdapter);
@@ -489,35 +499,84 @@ export function createAppContainer(workspaceFilePath: string, appVersion: string
   const manageSubmodulesUseCase = new ManageSubmodulesUseCase(gitAdapter, getWorkspaceSnapshot);
   const manageWorktreesUseCase = new ManageWorktreesUseCase(gitAdapter, getWorkspaceSnapshot);
 
-  async function openAndRecord(repoPath: string): Promise<Result<WorkspaceSnapshot, AppError>> {
-    const snapshotRes = await getWorkspaceSnapshot.execute(repoPath);
-    if (isErr(snapshotRes)) {
-      return snapshotRes;
-    }
-
-    const record: RecentRepositoryRecord = {
-      name: snapshotRes.value.repository.name,
-      path: snapshotRes.value.repository.path,
-      isDemo: snapshotRes.value.repository.isDemo,
-      lastOpenedAt: new Date().toISOString(),
-    };
-    await store.addRecentRepository(record);
-    return snapshotRes;
+  function enrichTabsWithSnapshot(
+    tabs: readonly WorkspaceTabRecord[],
+    snapshot: WorkspaceSnapshot | null,
+  ): WorkspaceTabDto[] {
+    return tabs.map((tab) =>
+      snapshot && tab.path === snapshot.repository.path
+        ? {
+            path: tab.path,
+            name: snapshot.repository.name,
+            isDemo: snapshot.repository.isDemo,
+            currentBranch: snapshot.repository.currentBranch,
+          }
+        : {
+            path: tab.path,
+            name: tab.name,
+            isDemo: tab.isDemo,
+          },
+    );
   }
 
   return {
     async getInitialState(): Promise<Result<InitialWorkspaceStateDto, AppError>> {
       const persisted = await store.loadState();
-      let targetPath = persisted.activeRepoPath || DEMO_REPO_PATH;
+
+      const tabChecks = await Promise.all(
+        persisted.openTabs.map(async (tab) => {
+          if (tab.isDemo || tab.path.startsWith('demo://')) {
+            return { tab, valid: true };
+          }
+          const validRes = await gitAdapter.isValidRepository(tab.path);
+          return { tab, valid: !isErr(validRes) && validRes.value };
+        }),
+      );
+
+      const validTabs = tabChecks.filter((entry) => entry.valid).map((entry) => entry.tab);
+      const demoFallback: WorkspaceTabRecord = {
+        name: DEMO_REPO_NAME,
+        path: DEMO_REPO_PATH,
+        isDemo: true,
+      };
+      let reconciled = WorkspaceTabManager.reconcile(
+        validTabs,
+        validTabs.some((t) => t.path === persisted.activeRepoPath)
+          ? persisted.activeRepoPath
+          : (validTabs[0]?.path ?? DEMO_REPO_PATH),
+        demoFallback,
+      );
+
+      let targetPath = reconciled.activeRepoPath;
       let snapshotRes = await getWorkspaceSnapshot.execute(targetPath);
 
       if (isErr(snapshotRes)) {
-        // Fallback cleanly to Demo Workspace if last opened folder was moved or deleted
-        targetPath = DEMO_REPO_PATH;
-        snapshotRes = await getWorkspaceSnapshot.execute(DEMO_REPO_PATH);
+        // Fallback cleanly to Demo Workspace if active folder could not load
+        const remainingTabs = reconciled.openTabs.filter((t) => t.path !== targetPath);
+        reconciled = WorkspaceTabManager.reconcile(
+          remainingTabs,
+          remainingTabs[0]?.path ?? DEMO_REPO_PATH,
+          demoFallback,
+        );
+        targetPath = reconciled.activeRepoPath;
+        snapshotRes = await getWorkspaceSnapshot.execute(targetPath);
         if (isErr(snapshotRes)) {
-          return snapshotRes;
+          targetPath = DEMO_REPO_PATH;
+          reconciled = { openTabs: [demoFallback], activeRepoPath: DEMO_REPO_PATH };
+          snapshotRes = await getWorkspaceSnapshot.execute(DEMO_REPO_PATH);
+          if (isErr(snapshotRes)) {
+            return snapshotRes;
+          }
         }
+      }
+
+      const tabsChanged =
+        reconciled.activeRepoPath !== persisted.activeRepoPath ||
+        reconciled.openTabs.length !== persisted.openTabs.length ||
+        reconciled.openTabs.some((t, idx) => persisted.openTabs[idx]?.path !== t.path);
+
+      if (tabsChanged) {
+        await store.saveTabs(reconciled.openTabs, reconciled.activeRepoPath);
       }
 
       const recentRepositories =
@@ -536,15 +595,43 @@ export function createAppContainer(workspaceFilePath: string, appVersion: string
         appVersion,
         theme: persisted.theme,
         activeRepoPath: targetPath,
+        openTabs: enrichTabsWithSnapshot(reconciled.openTabs, snapshotRes.value),
         recentRepositories,
         snapshot: snapshotRes.value as InitialWorkspaceStateDto['snapshot'],
       });
     },
 
-    openRepository: openAndRecord,
+    openRepository(repoPath: string) {
+      return manageWorkspaceTabs.openTab(repoPath);
+    },
 
-    async switchToDemo(): Promise<Result<WorkspaceSnapshot, AppError>> {
-      return openAndRecord(DEMO_REPO_PATH);
+    async activateTab(
+      repoPath: string,
+      includeSnapshot = true,
+    ): Promise<Result<TabMutationResultDto, AppError>> {
+      const res = await manageWorkspaceTabs.activateTab(repoPath, {
+        loadSnapshot: includeSnapshot,
+      });
+      if (isErr(res)) return res;
+      return ok({
+        openTabs: enrichTabsWithSnapshot(res.value.openTabs, res.value.snapshot),
+        activeRepoPath: res.value.activeRepoPath,
+        snapshot: res.value.snapshot as TabMutationResultDto['snapshot'],
+      });
+    },
+
+    async closeTab(repoPath: string): Promise<Result<TabMutationResultDto, AppError>> {
+      const res = await manageWorkspaceTabs.closeTab(repoPath);
+      if (isErr(res)) return res;
+      return ok({
+        openTabs: enrichTabsWithSnapshot(res.value.openTabs, res.value.snapshot),
+        activeRepoPath: res.value.activeRepoPath,
+        snapshot: res.value.snapshot as TabMutationResultDto['snapshot'],
+      });
+    },
+
+    switchToDemo() {
+      return manageWorkspaceTabs.openTab(DEMO_REPO_PATH);
     },
 
     async setTheme(theme: WorkspaceTheme): Promise<Result<WorkspaceTheme, AppError>> {

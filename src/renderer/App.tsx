@@ -11,6 +11,7 @@ import { MergeConflictResolverModal } from './features/merge/MergeConflictResolv
 import { InteractiveRebaseModal } from './features/rebase/InteractiveRebaseModal';
 import { ShelfPanel } from './features/shelf/ShelfPanel';
 import { StatusBar } from './features/workbench/StatusBar';
+import { RepoTabBar, type TabStatusIndicator } from './features/workbench/RepoTabBar';
 import { ToolStripe } from './features/workbench/ToolStripe';
 import { TopToolbar } from './features/workbench/TopToolbar';
 import { SubmodulesWorktreesPanel } from './features/workspace/SubmodulesWorktreesPanel';
@@ -26,6 +27,9 @@ export function App() {
     remoteProgress,
     appVersion,
     theme,
+    activeRepoPath,
+    openTabs,
+    tabSessions,
     recentRepositories,
     snapshot,
     activeTool,
@@ -68,6 +72,10 @@ export function App() {
     initialize,
     refresh,
     openRepository,
+    switchTab,
+    switchTabByIndex,
+    cycleTab,
+    closeTab,
     selectAndOpenRepository,
     switchToDemo,
     setTheme,
@@ -171,6 +179,22 @@ export function App() {
       if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyK' || e.key.toLowerCase() === 'k')) {
         e.preventDefault();
         setCommandPaletteOpen(!commandPaletteOpen);
+      } else if (e.ctrlKey && e.code === 'Tab') {
+        e.preventDefault();
+        void cycleTab(e.shiftKey ? 'prev' : 'next');
+      } else if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.altKey &&
+        !e.shiftKey &&
+        /^Digit[1-9]$/.test(e.code)
+      ) {
+        e.preventDefault();
+        void switchTabByIndex(Number(e.code.slice(5)));
+      } else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyW') {
+        if (openTabs.length > 1 || activeRepoPath !== 'demo://gitanvil') {
+          e.preventDefault();
+          void closeTab(activeRepoPath);
+        }
       } else if (e.altKey && (e.code === 'Digit9' || e.key === '9')) {
         e.preventDefault();
         setActiveTool('log');
@@ -183,11 +207,31 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [commandPaletteOpen, setActiveTool, setCommandPaletteOpen]);
+  }, [
+    activeRepoPath,
+    closeTab,
+    commandPaletteOpen,
+    cycleTab,
+    openTabs.length,
+    setActiveTool,
+    setCommandPaletteOpen,
+    switchTabByIndex,
+  ]);
 
   const headGraphRow = snapshot?.commitGraph.find(
     (r) => r.commit.hash === snapshot.repository.headCommitHash,
   );
+  const tabStatuses: Record<string, TabStatusIndicator> = {};
+  for (const tab of openTabs) {
+    const sessionSnap =
+      tab.path === activeRepoPath ? snapshot : (tabSessions[tab.path]?.snapshot ?? null);
+    if (sessionSnap) {
+      tabStatuses[tab.path] = {
+        changesCount: sessionSnap.totalChangesCount,
+        hasActiveOperation: Boolean(sessionSnap.repository.activeOperation),
+      };
+    }
+  }
   const headCommitSubject =
     (commitDetails && snapshot && commitDetails.commit.hash === snapshot.repository.headCommitHash
       ? commitDetails.commit.subject
@@ -213,6 +257,18 @@ export function App() {
         onPush={() => void pushRemote({ setUpstream: true })}
         onToggleTheme={() => void setTheme(theme === 'dark' ? 'light' : 'dark')}
         onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+      />
+
+      <RepoTabBar
+        tabs={openTabs}
+        activeRepoPath={activeRepoPath}
+        recentRepositories={recentRepositories}
+        tabStatuses={tabStatuses}
+        onSelectTab={(path) => void switchTab(path)}
+        onCloseTab={(path) => void closeTab(path)}
+        onOpenLocalRepo={() => void selectAndOpenRepository()}
+        onOpenDemo={() => void switchToDemo()}
+        onOpenRecent={(path) => void openRepository(path)}
       />
 
       {repository?.activeOperation && (
@@ -373,6 +429,7 @@ export function App() {
         {showBranchesPane && snapshot && (
           <>
             <BranchesPane
+              key={snapshot.repository.path}
               repository={snapshot.repository}
               branches={snapshot.branches}
               tags={snapshot.tags}
@@ -420,6 +477,7 @@ export function App() {
             </div>
           ) : activeTool === 'log' ? (
             <GitLogView
+              key={snapshot.repository.path}
               rows={snapshot.commitGraph}
               maxGraphLanes={snapshot.maxGraphLanes}
               filter={commitFilter}
@@ -452,6 +510,7 @@ export function App() {
             />
           ) : activeTool === 'commit' ? (
             <CommitPanel
+              key={snapshot.repository.path}
               changelists={snapshot.changelists}
               selectedDiffFile={commitDiffFile}
               activeDiff={commitDiff}
@@ -492,6 +551,7 @@ export function App() {
             />
           ) : activeTool === 'shelf' ? (
             <ShelfPanel
+              key={snapshot.repository.path}
               entries={snapshot.shelfEntries}
               selectedFilePath={shelfDiffFile}
               activeDiff={shelfDiff}
@@ -505,6 +565,7 @@ export function App() {
             />
           ) : (
             <SubmodulesWorktreesPanel
+              key={snapshot.repository.path}
               repoPath={snapshot.repository.path}
               branches={snapshot.branches}
               submodules={submodules}
@@ -547,7 +608,13 @@ export function App() {
         }
         activeOperation={repository?.activeOperation ?? null}
         conflictedCount={conflictedFiles.length}
+        openTabs={openTabs}
+        activeRepoPath={activeRepoPath}
         onClose={() => setCommandPaletteOpen(false)}
+        onSelectTab={(path) => void switchTab(path)}
+        onNextTab={() => void cycleTab('next')}
+        onPrevTab={() => void cycleTab('prev')}
+        onCloseActiveTab={() => void closeTab(activeRepoPath)}
         onSwitchTool={setActiveTool}
         onToggleBranches={toggleBranchesPane}
         onToggleTheme={() => void setTheme(theme === 'dark' ? 'light' : 'dark')}

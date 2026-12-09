@@ -201,4 +201,47 @@ describe('CommandPalette', () => {
     await user.click(screen.getByRole('button', { name: /Git: Update Submodules/i }));
     expect(onUpdateSubmodulesRecursive).toHaveBeenCalledTimes(1);
   });
+
+  it('exposes multi-tab repository switching, cycling, and closing commands', async () => {
+    const user = userEvent.setup();
+    const onSelectTab = vi.fn();
+    const onNextTab = vi.fn();
+    const onPrevTab = vi.fn();
+    const onCloseActiveTab = vi.fn();
+
+    render(
+      <CommandPalette
+        isOpen={true}
+        theme="dark"
+        openTabs={[
+          { path: 'demo://gitanvil', name: 'GitAnvil Demo', isDemo: true },
+          { path: '/repos/alpha', name: 'alpha', isDemo: false },
+        ]}
+        activeRepoPath="demo://gitanvil"
+        onClose={vi.fn()}
+        onSwitchTool={vi.fn()}
+        onToggleBranches={vi.fn()}
+        onToggleTheme={vi.fn()}
+        onOpenLocalRepo={vi.fn()}
+        onSwitchToDemo={vi.fn()}
+        onRefresh={vi.fn()}
+        onSelectTab={onSelectTab}
+        onNextTab={onNextTab}
+        onPrevTab={onPrevTab}
+        onCloseActiveTab={onCloseActiveTab}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Tab: Switch to alpha/i }));
+    expect(onSelectTab).toHaveBeenCalledWith('/repos/alpha');
+
+    await user.click(screen.getByRole('button', { name: /Tabs: Next Repository Tab/i }));
+    expect(onNextTab).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: /Tabs: Previous Repository Tab/i }));
+    expect(onPrevTab).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: /Tabs: Close Active Repository Tab/i }));
+    expect(onCloseActiveTab).toHaveBeenCalledTimes(1);
+  });
 });

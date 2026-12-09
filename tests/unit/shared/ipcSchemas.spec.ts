@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   AbortOperationRequestSchema,
+  ActivateTabRequestSchema,
   ActiveGitOperationSchema,
   AddWorktreeRequestSchema,
   ApplyHunkRequestSchema,
@@ -8,6 +9,7 @@ import {
   BranchOperationResultSchema,
   CheckoutRequestSchema,
   CherryPickRequestSchema,
+  CloseTabRequestSchema,
   CommitRequestSchema,
   ConflictFileDetailsSchema,
   ConflictKindSchema,
@@ -33,6 +35,7 @@ import {
   GetSnapshotRequestSchema,
   HunkActionSchema,
   InitSubmoduleRequestSchema,
+  InitialWorkspaceStateSchema,
   InteractiveRebasePlanSchema,
   ListSubmodulesRequestSchema,
   ListWorktreesRequestSchema,
@@ -53,7 +56,9 @@ import {
   SetThemeRequestSchema,
   SkipOperationRequestSchema,
   SubmoduleInfoSchema,
+  TabMutationResultSchema,
   UpdateSubmoduleRequestSchema,
+  WorkspaceTabSchema,
   WorktreeInfoSchema,
 } from '@shared/ipc/schemas';
 import { IPC_CHANNELS } from '@shared/ipc/channels';
@@ -694,5 +699,87 @@ describe('IPC Channels & Zod Schemas', () => {
         prunableReason: null,
       }).success,
     ).toBe(true);
+  });
+
+  it('validates multi-tab repository workspace schemas', () => {
+    expect(
+      WorkspaceTabSchema.safeParse({
+        path: 'demo://gitanvil',
+        name: 'GitAnvil Demo',
+        isDemo: true,
+        currentBranch: 'main',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      WorkspaceTabSchema.safeParse({
+        path: '   ',
+        name: 'Empty',
+        isDemo: false,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      ActivateTabRequestSchema.safeParse({
+        repoPath: '/repos/alpha',
+        includeSnapshot: false,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      CloseTabRequestSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      TabMutationResultSchema.safeParse({
+        openTabs: [{ path: 'demo://gitanvil', name: 'GitAnvil Demo', isDemo: true }],
+        activeRepoPath: 'demo://gitanvil',
+        snapshot: null,
+      }).success,
+    ).toBe(true);
+
+    const sampleSnapshot = {
+      repository: {
+        id: 'demo-gitanvil',
+        name: 'GitAnvil Demo',
+        path: 'demo://gitanvil',
+        isDemo: true,
+        currentBranch: 'main',
+        headCommitHash: 'aaaa1111',
+        isDetachedHead: false,
+        ahead: 0,
+        behind: 0,
+      },
+      branches: [],
+      tags: [],
+      commitGraph: [],
+      maxGraphLanes: 1,
+      changelists: [],
+      shelfEntries: [],
+      totalChangesCount: 0,
+    };
+
+    expect(
+      InitialWorkspaceStateSchema.safeParse({
+        appVersion: '0.3.0',
+        theme: 'dark',
+        activeRepoPath: 'demo://gitanvil',
+        openTabs: [{ path: 'demo://gitanvil', name: 'GitAnvil Demo', isDemo: true }],
+        recentRepositories: [],
+        snapshot: sampleSnapshot,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      InitialWorkspaceStateSchema.safeParse({
+        appVersion: '0.3.0',
+        theme: 'dark',
+        activeRepoPath: 'demo://gitanvil',
+        recentRepositories: [],
+        snapshot: sampleSnapshot,
+      }).success,
+    ).toBe(false);
   });
 });

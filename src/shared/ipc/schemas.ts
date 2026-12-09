@@ -184,6 +184,14 @@ export const WorkspaceSnapshotSchema = z.object({
 });
 export type WorkspaceSnapshotDto = z.infer<typeof WorkspaceSnapshotSchema>;
 
+export const WorkspaceTabSchema = z.object({
+  path: z.string().trim().min(1),
+  name: z.string().trim().min(1),
+  isDemo: z.boolean(),
+  currentBranch: z.string().nullable().optional(),
+});
+export type WorkspaceTabDto = z.infer<typeof WorkspaceTabSchema>;
+
 export const RecentRepositorySchema = z.object({
   name: z.string(),
   path: z.string(),
@@ -196,10 +204,29 @@ export const InitialWorkspaceStateSchema = z.object({
   appVersion: z.string(),
   theme: ThemeModeSchema,
   activeRepoPath: z.string(),
+  openTabs: z.array(WorkspaceTabSchema),
   recentRepositories: z.array(RecentRepositorySchema),
   snapshot: WorkspaceSnapshotSchema,
 });
 export type InitialWorkspaceStateDto = z.infer<typeof InitialWorkspaceStateSchema>;
+
+export const ActivateTabRequestSchema = z.object({
+  repoPath: z.string().trim().min(1, 'Repository path is required'),
+  includeSnapshot: z.boolean().optional(),
+});
+export type ActivateTabRequestDto = z.infer<typeof ActivateTabRequestSchema>;
+
+export const CloseTabRequestSchema = z.object({
+  repoPath: z.string().trim().min(1, 'Repository path is required'),
+});
+export type CloseTabRequestDto = z.infer<typeof CloseTabRequestSchema>;
+
+export const TabMutationResultSchema = z.object({
+  openTabs: z.array(WorkspaceTabSchema),
+  activeRepoPath: z.string().trim().min(1),
+  snapshot: WorkspaceSnapshotSchema.nullable(),
+});
+export type TabMutationResultDto = z.infer<typeof TabMutationResultSchema>;
 
 // Request schemas
 

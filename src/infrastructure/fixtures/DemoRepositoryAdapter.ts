@@ -191,7 +191,32 @@ export class DemoRepositoryAdapter implements GitRepositoryPort {
     });
   }
 
-  async getBranches(_repoPath: string): Promise<Result<Branch[], AppError>> {
+  async getBranches(repoPath: string): Promise<Result<Branch[], AppError>> {
+    const linkedWt = this.worktrees.find((wt) => !wt.isMain && wt.path === repoPath);
+    if (linkedWt) {
+      const mapped = this.branches.map((b) => ({
+        ...b,
+        isHead: !linkedWt.isDetached && b.kind === 'local' && b.name === linkedWt.branch,
+      }));
+      if (
+        !linkedWt.isDetached &&
+        linkedWt.branch &&
+        !mapped.some((b) => b.kind === 'local' && b.name === linkedWt.branch)
+      ) {
+        mapped.unshift({
+          name: linkedWt.branch,
+          fullName: `refs/heads/${linkedWt.branch}`,
+          kind: 'local',
+          isHead: true,
+          upstream: null,
+          ahead: 0,
+          behind: 0,
+          lastCommitHash: linkedWt.shortHash ?? 'e8b2d3c',
+          isFavorite: false,
+        });
+      }
+      return ok(mapped);
+    }
     return ok(this.branches.map((b) => ({ ...b })));
   }
 

@@ -21,12 +21,14 @@ function createStubStore(): WorkspaceStorePort {
   const emptyState = {
     theme: 'dark' as const,
     activeRepoPath: '',
+    openTabs: [],
     recentRepositories: [],
     changelistsByRepo: {},
   };
   return {
     loadState: async () => emptyState,
     addRecentRepository: async () => emptyState,
+    saveTabs: async () => emptyState,
     setTheme: async (t) => t,
     getChangelistState: async () => null,
     saveChangelistState: async () => {},

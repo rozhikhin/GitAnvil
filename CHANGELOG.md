@@ -2,6 +2,14 @@
 
 All notable changes to **GitAnvil** are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [Unreleased]
+
+### Added (`012-multi-tab-repositories`)
+
+- **Shared IPC & Pure DDD Core**: Added `workspace:activateTab` and `workspace:closeTab` IPC channels, `WorkspaceTabSchema` / `ActivateTabRequestSchema` / `CloseTabRequestSchema` / `TabMutationResultSchema` Zod contracts, `WorkspaceTabRecord`, `WorkspaceTabManager` (canonical `RepoPath` deduplication across Linux/Windows/UNC/Demo, adjacent/Demo-fallback closing, keyboard navigation helpers), `WorkspaceStorePort.saveTabs`, and `ManageWorkspaceTabsUseCase`.
+- **Persistence, Startup Pruning & Demo Parity**: Extended `JsonWorkspaceStore` with `openTabs` persistence, backward-compatible migration for legacy `workspace.json`, and serialized writes; added startup validation/pruning of deleted local repository directories and lazy inactive-tab loading in `createAppContainer`; updated `DemoRepositoryAdapter.getBranches` to mark distinct `HEAD` branches for simultaneous Demo and Demo worktree tabs.
+- **Workbench Multi-Tab UI & Race-Safe Store**: Refactored `useWorkspaceStore` to maintain isolated per-tab `TabSessionState` with per-`(repoPath, channel)` monotonic sequence guards and `remoteProgress` routing; added `RepoTabBar` (tab icons, branch badges, change/operation dots, close buttons, middle-click close, `+` quick-open menu), `CommandPalette` tab commands, keyed view isolation, and `Ctrl+Tab` / `Ctrl+Shift+Tab` / `Ctrl+1..9` / `Ctrl+W` shortcuts.
+
 ## [0.3.0] - 2026-12-09 — Phase 3 (Advanced Git Workflows)
 
 ### Added (`011-submodules-and-worktrees`)

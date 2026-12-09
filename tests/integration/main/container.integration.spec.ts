@@ -351,4 +351,70 @@ describe('Main Composition Root (createAppContainer)', () => {
     });
     expect(isOk(removed)).toBe(true);
   });
+
+  it('persists multi-tab repositories across restarts, prunes removed dirs, and activates/closes tabs', async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'gitanvil-container-tabs-'));
+    cleanups.push(() => rm(tempDir, { recursive: true, force: true }));
+    const workspaceFile = join(tempDir, 'workspace.json');
+
+    const repoA = await createTempGitRepo();
+    cleanups.push(repoA.cleanup);
+    const repoB = await createTempGitRepo();
+    cleanups.push(repoB.cleanup);
+
+    const container1 = createAppContainer(workspaceFile, '0.3.0');
+    await container1.getInitialState();
+    await container1.openRepository(repoA.path);
+    await container1.openRepository(repoB.path);
+
+    // Light activation without full snapshot reload
+    const lightSwitch = await container1.activateTab(repoA.path, false);
+    expect(isOk(lightSwitch)).toBe(true);
+    if (isOk(lightSwitch)) {
+      expect(lightSwitch.value.snapshot).toBeNull();
+      expect(lightSwitch.value.activeRepoPath).toBe(repoA.path);
+      expect(lightSwitch.value.openTabs.map((t) => t.path)).toEqual([
+        'demo://gitanvil',
+        repoA.path,
+        repoB.path,
+      ]);
+    }
+
+    // Restart with a fresh container -> restores all 3 tabs and activeRepoPath = repoA
+    const container2 = createAppContainer(workspaceFile, '0.3.0');
+    const restored = await container2.getInitialState();
+    expect(isOk(restored)).toBe(true);
+    if (!isOk(restored)) return;
+    expect(restored.value.activeRepoPath).toBe(repoA.path);
+    expect(restored.value.openTabs.map((t) => t.path)).toEqual([
+      'demo://gitanvil',
+      repoA.path,
+      repoB.path,
+    ]);
+    expect(restored.value.openTabs.find((t) => t.path === repoA.path)?.currentBranch).toBe('main');
+
+    // Delete repoB on disk and restart -> pruned automatically
+    await repoB.cleanup();
+    const container3 = createAppContainer(workspaceFile, '0.3.0');
+    const afterDelete = await container3.getInitialState();
+    expect(isOk(afterDelete)).toBe(true);
+    if (!isOk(afterDelete)) return;
+    expect(afterDelete.value.openTabs.map((t) => t.path)).toEqual(['demo://gitanvil', repoA.path]);
+
+    // Close Demo tab (inactive) -> stays on repoA; close repoA (last local) -> falls back to Demo
+    const closeDemo = await container3.closeTab('demo://gitanvil');
+    expect(isOk(closeDemo)).toBe(true);
+    if (isOk(closeDemo)) {
+      expect(closeDemo.value.activeRepoPath).toBe(repoA.path);
+      expect(closeDemo.value.openTabs.map((t) => t.path)).toEqual([repoA.path]);
+    }
+
+    const closeLastLocal = await container3.closeTab(repoA.path);
+    expect(isOk(closeLastLocal)).toBe(true);
+    if (isOk(closeLastLocal)) {
+      expect(closeLastLocal.value.activeRepoPath).toBe('demo://gitanvil');
+      expect(closeLastLocal.value.openTabs.map((t) => t.path)).toEqual(['demo://gitanvil']);
+      expect(closeLastLocal.value.snapshot?.repository.isDemo).toBe(true);
+    }
+  });
 });
