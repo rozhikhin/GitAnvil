@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AbortOperationRequestSchema,
   ActiveGitOperationSchema,
+  AddWorktreeRequestSchema,
   ApplyHunkRequestSchema,
   ApplyShelfRequestSchema,
   BranchOperationResultSchema,
@@ -31,7 +32,10 @@ import {
   GetInteractiveRebasePlanRequestSchema,
   GetSnapshotRequestSchema,
   HunkActionSchema,
+  InitSubmoduleRequestSchema,
   InteractiveRebasePlanSchema,
+  ListSubmodulesRequestSchema,
+  ListWorktreesRequestSchema,
   MergeBranchRequestSchema,
   MoveFileToChangelistRequestSchema,
   OpenRepositoryRequestSchema,
@@ -42,11 +46,15 @@ import {
   RebaseBranchRequestSchema,
   RemoteProgressEventSchema,
   RemoteSyncOperationSchema,
+  RemoveWorktreeRequestSchema,
   RepositoryInfoSchema,
   ResolveConflictRequestSchema,
   SetActiveChangelistRequestSchema,
   SetThemeRequestSchema,
   SkipOperationRequestSchema,
+  SubmoduleInfoSchema,
+  UpdateSubmoduleRequestSchema,
+  WorktreeInfoSchema,
 } from '@shared/ipc/schemas';
 import { IPC_CHANNELS } from '@shared/ipc/channels';
 import {
@@ -607,6 +615,83 @@ describe('IPC Channels & Zod Schemas', () => {
             isUncommitted: false,
           },
         ],
+      }).success,
+    ).toBe(true);
+  });
+
+  it('validates submodules and worktrees IPC request and response schemas', () => {
+    expect(ListSubmodulesRequestSchema.safeParse({ repoPath: 'demo://gitanvil' }).success).toBe(
+      true,
+    );
+    expect(InitSubmoduleRequestSchema.safeParse({ repoPath: 'demo://gitanvil' }).success).toBe(
+      true,
+    );
+
+    const parsedUpdate = UpdateSubmoduleRequestSchema.safeParse({
+      repoPath: 'demo://gitanvil',
+      path: 'libs/git-fixtures',
+    });
+    expect(parsedUpdate.success).toBe(true);
+    if (parsedUpdate.success) {
+      expect(parsedUpdate.data.init).toBe(false);
+      expect(parsedUpdate.data.recursive).toBe(false);
+    }
+
+    expect(
+      SubmoduleInfoSchema.safeParse({
+        name: 'design-tokens',
+        path: 'libs/design-tokens',
+        url: 'https://example.com/tokens.git',
+        commitHash: '1111222233334444555566667777888899990000',
+        shortHash: '1111222',
+        state: 'clean',
+        describe: 'v1.0.0',
+      }).success,
+    ).toBe(true);
+
+    expect(ListWorktreesRequestSchema.safeParse({ repoPath: 'demo://gitanvil' }).success).toBe(
+      true,
+    );
+    expect(
+      AddWorktreeRequestSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+        path: '../wt-feature',
+        newBranch: 'feat/wt',
+      }).success,
+    ).toBe(true);
+    expect(
+      AddWorktreeRequestSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+        path: '../wt-feature',
+        newBranch: 'feat/wt',
+        detach: true,
+      }).success,
+    ).toBe(false);
+
+    const parsedRemove = RemoveWorktreeRequestSchema.safeParse({
+      repoPath: 'demo://gitanvil',
+      worktreePath: '../wt-feature',
+    });
+    expect(parsedRemove.success).toBe(true);
+    if (parsedRemove.success) {
+      expect(parsedRemove.data.force).toBe(false);
+    }
+
+    expect(
+      WorktreeInfoSchema.safeParse({
+        path: '/repos/gitanvil',
+        name: 'gitanvil',
+        headCommitHash: 'aaaa111122223333444455556666777788889999',
+        shortHash: 'aaaa111',
+        branch: 'main',
+        isBare: false,
+        isDetached: false,
+        isMain: true,
+        isCurrent: true,
+        isLocked: false,
+        lockReason: null,
+        isPrunable: false,
+        prunableReason: null,
       }).success,
     ).toBe(true);
   });

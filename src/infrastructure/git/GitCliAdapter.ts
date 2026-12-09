@@ -31,7 +31,10 @@ import type {
   ActiveGitOperation,
   RepositoryInfo,
 } from '@core/repository/domain/entities/RepositoryInfo';
+import type { SubmoduleInfo } from '@core/repository/domain/entities/SubmoduleInfo';
+import type { WorktreeInfo } from '@core/repository/domain/entities/WorktreeInfo';
 import type {
+  AddWorktreeInput,
   ApplyPatchInput,
   ApplyShelfInput,
   BranchOperationOutcome,
@@ -46,13 +49,16 @@ import type {
   FetchInput,
   GetFileDiffOptions,
   GitRepositoryPort,
+  InitSubmoduleInput,
   MergeBranchInput,
   PullInput,
   PushInput,
   RebaseBranchInput,
   RemoteProgressCallback,
   RemoteSyncOperation,
+  RemoveWorktreeInput,
   ResolveConflictInput,
+  UpdateSubmoduleInput,
 } from '@core/repository/domain/ports/GitRepositoryPort';
 import { RepoPath } from '@core/repository/domain/value-objects/RepoPath';
 import {
@@ -76,6 +82,8 @@ import { GIT_FILE_HISTORY_FORMAT, parseGitFileHistory } from './parsers/GitFileH
 import { GIT_LOG_FORMAT, parseGitLog } from './parsers/GitLogParser';
 import { parseGitProgressLine } from './parsers/GitProgressParser';
 import { parseGitStatus } from './parsers/GitStatusParser';
+import { parseGitSubmoduleStatus } from './parsers/GitSubmoduleParser';
+import { parseGitWorktrees } from './parsers/GitWorktreeParser';
 
 export class GitCliAdapter implements GitRepositoryPort {
   constructor(private readonly runner: GitCliRunner = new GitCliRunner()) {}
@@ -1037,6 +1045,123 @@ export class GitCliAdapter implements GitRepositoryPort {
 
     const verb = input.reverse ? (input.cached ? 'Unstaged' : 'Reverted') : 'Staged';
     return ok({ summary: `${verb} changes in ${input.filePath}` });
+  }
+
+  async listSubmodules(repoPath: string): Promise<Result<SubmoduleInfo[], AppError>> {
+    const statusRes = await this.runner.run(['submodule', 'status'], { cwd: repoPath });
+    if (isErr(statusRes)) {
+      return err(classifyGitError('list submodules', statusRes.error));
+    }
+
+    const configRes = await this.runner.run(
+      ['config', '--file', '.gitmodules', '--get-regexp', '^submodule\\.'],
+      { cwd: repoPath },
+    );
+    const gitmodulesConfig = isErr(configRes) ? undefined : configRes.value.stdout;
+    return ok(parseGitSubmoduleStatus(statusRes.value.stdout, gitmodulesConfig));
+  }
+
+  async initSubmodule(
+    repoPath: string,
+    input: InitSubmoduleInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    if (input.path !== undefined) {
+      const contained = this.resolveContainedFilePath(repoPath, input.path);
+      if (isErr(contained)) return contained;
+    }
+
+    const args =
+      input.path !== undefined ? ['submodule', 'init', '--', input.path] : ['submodule', 'init'];
+    const res = await this.runner.run(args, { cwd: repoPath });
+    if (isErr(res)) {
+      return err(classifyGitError('init submodule', res.error));
+    }
+
+    return ok({
+      summary: input.path ? `Initialized submodule ${input.path}` : 'Initialized all submodules',
+    });
+  }
+
+  async updateSubmodule(
+    repoPath: string,
+    input: UpdateSubmoduleInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    if (input.path !== undefined) {
+      const contained = this.resolveContainedFilePath(repoPath, input.path);
+      if (isErr(contained)) return contained;
+    }
+
+    const args = ['submodule', 'update'];
+    if (input.init) args.push('--init');
+    if (input.recursive) args.push('--recursive');
+    if (input.path !== undefined) {
+      args.push('--', input.path);
+    }
+
+    const res = await this.runner.run(args, { cwd: repoPath });
+    if (isErr(res)) {
+      return err(classifyGitError('update submodule', res.error));
+    }
+
+    return ok({
+      summary: input.path ? `Updated submodule ${input.path}` : 'Updated submodules',
+    });
+  }
+
+  async listWorktrees(repoPath: string): Promise<Result<WorktreeInfo[], AppError>> {
+    const [listRes, topRes] = await Promise.all([
+      this.runner.run(['worktree', 'list', '--porcelain'], { cwd: repoPath }),
+      this.runner.run(['rev-parse', '--show-toplevel'], { cwd: repoPath }),
+    ]);
+
+    if (isErr(listRes)) {
+      return err(classifyGitError('list worktrees', listRes.error));
+    }
+
+    const currentRoot = !isErr(topRes) ? topRes.value.stdout.trim() : resolve(repoPath);
+    return ok(parseGitWorktrees(listRes.value.stdout, currentRoot, process.platform === 'win32'));
+  }
+
+  async addWorktree(
+    repoPath: string,
+    input: AddWorktreeInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const targetPath = resolve(repoPath, input.path);
+    const args = ['worktree', 'add'];
+    if (input.detach) {
+      args.push('--detach');
+    } else if (input.newBranch) {
+      args.push('-b', input.newBranch);
+    }
+    args.push(targetPath);
+    if (input.branch) {
+      args.push(input.branch);
+    }
+
+    const res = await this.runner.run(args, { cwd: repoPath });
+    if (isErr(res)) {
+      return err(classifyGitError('add worktree', res.error));
+    }
+
+    return ok({ summary: `Added worktree at ${targetPath}` });
+  }
+
+  async removeWorktree(
+    repoPath: string,
+    input: RemoveWorktreeInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const args = ['worktree', 'remove'];
+    if (input.force) {
+      args.push('--force');
+    }
+    args.push('--', input.worktreePath);
+
+    const res = await this.runner.run(args, { cwd: repoPath });
+    if (isErr(res)) {
+      return err(classifyGitError('remove worktree', res.error));
+    }
+
+    return ok({ summary: `Removed worktree ${input.worktreePath}` });
   }
 
   private async runRemoteSync(

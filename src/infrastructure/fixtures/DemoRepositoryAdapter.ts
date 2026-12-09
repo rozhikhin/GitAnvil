@@ -19,7 +19,10 @@ import type {
   ActiveGitOperation,
   RepositoryInfo,
 } from '@core/repository/domain/entities/RepositoryInfo';
+import type { SubmoduleInfo } from '@core/repository/domain/entities/SubmoduleInfo';
+import type { WorktreeInfo } from '@core/repository/domain/entities/WorktreeInfo';
 import type {
+  AddWorktreeInput,
   ApplyPatchInput,
   ApplyShelfInput,
   BranchOperationOutcome,
@@ -34,13 +37,17 @@ import type {
   FetchInput,
   GetFileDiffOptions,
   GitRepositoryPort,
+  InitSubmoduleInput,
   MergeBranchInput,
   PullInput,
   PushInput,
   RebaseBranchInput,
   RemoteProgressCallback,
+  RemoveWorktreeInput,
   ResolveConflictInput,
+  UpdateSubmoduleInput,
 } from '@core/repository/domain/ports/GitRepositoryPort';
+import { DEMO_REPO_NAME, DEMO_REPO_PATH } from '@core/repository/domain/value-objects/RepoPath';
 import {
   branchNotMergedError,
   conflictError,
@@ -87,12 +94,96 @@ export class DemoRepositoryAdapter implements GitRepositoryPort {
   private pendingRebaseRemaining: InteractiveRebaseStepInput[] | null = null;
   private pendingRebaseCurrentBaseHash: string | null = null;
   private preRebaseHeadHash: string | null = null;
+  private submodules: SubmoduleInfo[] = [
+    {
+      name: 'design-tokens',
+      path: 'libs/design-tokens',
+      url: 'https://github.com/gitanvil/design-tokens.git',
+      commitHash: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678',
+      shortHash: 'a1b2c3d',
+      state: 'clean',
+      describe: 'v1.2.0',
+    },
+    {
+      name: 'git-fixtures',
+      path: 'libs/git-fixtures',
+      url: 'https://github.com/gitanvil/git-fixtures.git',
+      commitHash: 'b2c3d4e5f60718293a4b5c6d7e8f901234567890',
+      shortHash: 'b2c3d4e',
+      state: 'uninitialized',
+      describe: null,
+    },
+  ];
+  private worktrees: Omit<WorktreeInfo, 'isCurrent'>[] = [
+    {
+      path: DEMO_REPO_PATH,
+      name: DEMO_REPO_NAME,
+      headCommitHash: DEMO_REPOSITORY_INFO.headCommitHash,
+      shortHash: DEMO_REPOSITORY_INFO.headCommitHash?.slice(0, 7) ?? null,
+      branch: DEMO_REPOSITORY_INFO.currentBranch,
+      isBare: false,
+      isDetached: false,
+      isMain: true,
+      isLocked: false,
+      lockReason: null,
+      isPrunable: false,
+      prunableReason: null,
+    },
+    {
+      path: 'demo://gitanvil-wt-release',
+      name: 'gitanvil-wt-release',
+      headCommitHash: 'e8b2d3c4a5b60718293a4b5c6d7e8f9012345678',
+      shortHash: 'e8b2d3c',
+      branch: 'release/0.2',
+      isBare: false,
+      isDetached: false,
+      isMain: false,
+      isLocked: false,
+      lockReason: null,
+      isPrunable: false,
+      prunableReason: null,
+    },
+  ];
 
   async isValidRepository(_repoPath: string): Promise<Result<boolean, AppError>> {
     return ok(true);
   }
 
-  async getRepositoryInfo(_repoPath: string): Promise<Result<RepositoryInfo, AppError>> {
+  async getRepositoryInfo(repoPath: string): Promise<Result<RepositoryInfo, AppError>> {
+    const linkedWt = this.worktrees.find((wt) => !wt.isMain && wt.path === repoPath);
+    if (linkedWt) {
+      return ok({
+        id: linkedWt.path,
+        name: `${DEMO_REPO_NAME} (${linkedWt.name})`,
+        path: linkedWt.path,
+        isDemo: true,
+        currentBranch: linkedWt.isDetached ? null : linkedWt.branch,
+        headCommitHash: linkedWt.headCommitHash,
+        isDetachedHead: linkedWt.isDetached,
+        ahead: 0,
+        behind: 0,
+        activeOperation: null,
+        remotes: [...(this.repoInfo.remotes ?? ['origin'])],
+      });
+    }
+
+    const openedSubmodule = this.submodules.find((s) => repoPath === `${DEMO_REPO_PATH}/${s.path}`);
+    if (openedSubmodule) {
+      return ok({
+        id: repoPath,
+        name: openedSubmodule.name,
+        path: repoPath,
+        isDemo: true,
+        currentBranch: 'main',
+        headCommitHash: openedSubmodule.commitHash,
+        isDetachedHead: false,
+        ahead: 0,
+        behind: 0,
+        activeOperation: null,
+        remotes: ['origin'],
+      });
+    }
+
     return ok({
       ...this.repoInfo,
       activeOperation: this.activeOperation,
@@ -1062,6 +1153,154 @@ export class DemoRepositoryAdapter implements GitRepositoryPort {
     });
     const verb = input.reverse ? (input.cached ? 'Unstaged' : 'Reverted') : 'Staged';
     return ok({ summary: `${verb} changes in ${input.filePath}` });
+  }
+
+  async listSubmodules(_repoPath: string): Promise<Result<SubmoduleInfo[], AppError>> {
+    return ok(this.submodules.map((s) => ({ ...s })));
+  }
+
+  async initSubmodule(
+    _repoPath: string,
+    input: InitSubmoduleInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    if (input.path !== undefined) {
+      const target = this.submodules.find((s) => s.path === input.path);
+      if (!target) {
+        return err(validationError(`Submodule not found: ${input.path}`));
+      }
+    }
+    return ok({
+      summary: input.path ? `Initialized submodule ${input.path}` : 'Initialized all submodules',
+    });
+  }
+
+  async updateSubmodule(
+    _repoPath: string,
+    input: UpdateSubmoduleInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    if (input.path !== undefined) {
+      const exists = this.submodules.some((s) => s.path === input.path);
+      if (!exists) {
+        return err(validationError(`Submodule not found: ${input.path}`));
+      }
+    }
+
+    this.submodules = this.submodules.map((sub) => {
+      if (input.path !== undefined && sub.path !== input.path) {
+        return sub;
+      }
+      if (sub.state === 'uninitialized' && !input.init) {
+        return sub;
+      }
+      return {
+        ...sub,
+        state: 'clean',
+        describe: sub.describe ?? 'v1.0.0',
+      };
+    });
+
+    return ok({
+      summary: input.path ? `Updated submodule ${input.path}` : 'Updated submodules',
+    });
+  }
+
+  async listWorktrees(repoPath: string): Promise<Result<WorktreeInfo[], AppError>> {
+    return ok(
+      this.worktrees.map((wt) => {
+        const isMainRef = wt.isMain && repoPath === DEMO_REPO_PATH;
+        return {
+          ...wt,
+          headCommitHash: wt.isMain ? this.repoInfo.headCommitHash : wt.headCommitHash,
+          shortHash: wt.isMain
+            ? (this.repoInfo.headCommitHash?.slice(0, 7) ?? wt.shortHash)
+            : wt.shortHash,
+          branch: wt.isMain
+            ? this.repoInfo.isDetachedHead
+              ? null
+              : this.repoInfo.currentBranch
+            : wt.branch,
+          isDetached: wt.isMain ? this.repoInfo.isDetachedHead : wt.isDetached,
+          isCurrent: isMainRef || wt.path === repoPath,
+        };
+      }),
+    );
+  }
+
+  async addWorktree(
+    _repoPath: string,
+    input: AddWorktreeInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const rawSeg = input.path.split(/[\\/]/).filter(Boolean).pop() ?? 'worktree';
+    const wtName = rawSeg.replace(/^gitanvil-/i, '');
+    const wtPath = input.path.startsWith('demo://') ? input.path : `demo://gitanvil-${wtName}`;
+
+    if (this.worktrees.some((wt) => wt.path === wtPath)) {
+      return err(validationError(`Worktree already exists at ${wtPath}`));
+    }
+
+    const baseCommit = input.branch
+      ? (this.resolveRefToCommit(input.branch) ?? this.commits[0])
+      : this.commits[0];
+    const headHash = baseCommit?.hash ?? this.repoInfo.headCommitHash ?? null;
+
+    if (input.newBranch) {
+      if (this.branches.some((b) => b.kind === 'local' && b.name === input.newBranch)) {
+        return err(validationError(`Local branch '${input.newBranch}' already exists`));
+      }
+      this.branches = [
+        ...this.branches,
+        {
+          name: input.newBranch,
+          fullName: `refs/heads/${input.newBranch}`,
+          kind: 'local',
+          isHead: false,
+          upstream: null,
+          ahead: 0,
+          behind: 0,
+          lastCommitHash: headHash?.slice(0, 7) ?? 'f9a1c2d',
+          isFavorite: false,
+        },
+      ];
+    }
+
+    const isDetached = Boolean(input.detach);
+    const branchName = isDetached ? null : (input.newBranch ?? input.branch ?? 'HEAD');
+
+    this.worktrees = [
+      ...this.worktrees,
+      {
+        path: wtPath,
+        name: wtName,
+        headCommitHash: headHash,
+        shortHash: headHash ? headHash.slice(0, 7) : null,
+        branch: branchName,
+        isBare: false,
+        isDetached,
+        isMain: false,
+        isLocked: false,
+        lockReason: null,
+        isPrunable: false,
+        prunableReason: null,
+      },
+    ];
+
+    return ok({ summary: `Added worktree ${wtName} (${wtPath})` });
+  }
+
+  async removeWorktree(
+    _repoPath: string,
+    input: RemoveWorktreeInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const target = this.worktrees.find((wt) => wt.path === input.worktreePath);
+    if (!target) {
+      return err(validationError(`Worktree not found: ${input.worktreePath}`));
+    }
+    if (target.isMain) {
+      return err(validationError('Cannot remove the main worktree'));
+    }
+
+    this.worktrees = this.worktrees.filter((wt) => wt.path !== input.worktreePath);
+    return ok({ summary: `Removed worktree ${target.name}` });
   }
 
   private nextDemoHash(): string {

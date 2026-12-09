@@ -4,6 +4,12 @@ All notable changes to **GitAnvil** are documented in this file following [Keep 
 
 ## [Unreleased] — Phase 3 (Advanced Git Workflows)
 
+### Added (`011-submodules-and-worktrees`)
+
+- **Git Submodules**: Added `SubmoduleInfo`, `ManageSubmodulesUseCase`, `GitSubmoduleParser`, and `git:submodules:list` / `git:submodules:init` / `git:submodules:update` IPC contracts executing `git submodule status` enriched from `.gitmodules`, `init`, and `update [--init] [--recursive]` with relative path-containment validation.
+- **Git Worktrees & Quick Switch**: Added `WorktreeInfo`, `ManageWorktreesUseCase`, `GitWorktreeParser`, `DIRTY_WORKING_TREE` classification on dirty worktree removal, and `git:worktrees:list` / `git:worktrees:add` / `git:worktrees:remove` IPC contracts supporting existing/new `-b`/detached worktrees across Linux & Windows paths, active-worktree removal guards, and instant switching.
+- **Workbench Panel & Demo Parity**: Added `SubmodulesWorktreesPanel` reachable from `ToolStripe` and `CommandPalette` (with `Init All`, `Update (--init --recursive)`, per-item `Init`/`Update`/`Open`, `Switch`, `Remove`, dirty `--force` escalation, and `+ Add Worktree`), plus full stateful Demo workspace parity.
+
 ### Added (`010-file-history-and-blame`)
 
 - **File History with Rename Tracking**: Added `GetFileHistoryUseCase`, `GitFileHistoryParser`, and `git:getFileHistory` IPC contract executing `git log --follow --name-status -- <path>` with bounded limits (`1..500`), path-containment enforcement, and `pathAtCommit` / `previousPath` tracking across renames for accurate historical diffs.

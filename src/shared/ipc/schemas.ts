@@ -597,3 +597,79 @@ export const GetFileBlameRequestSchema = z.object({
   commitHash: z.string().trim().min(4).optional(),
 });
 export type GetFileBlameRequestDto = z.infer<typeof GetFileBlameRequestSchema>;
+
+export const SubmoduleStateSchema = z.enum(['clean', 'uninitialized', 'modified', 'conflict']);
+export type SubmoduleStateDto = z.infer<typeof SubmoduleStateSchema>;
+
+export const SubmoduleInfoSchema = z.object({
+  name: z.string(),
+  path: z.string(),
+  url: z.string().nullable(),
+  commitHash: z.string(),
+  shortHash: z.string(),
+  state: SubmoduleStateSchema,
+  describe: z.string().nullable(),
+});
+export type SubmoduleInfoDto = z.infer<typeof SubmoduleInfoSchema>;
+
+export const ListSubmodulesRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+});
+export type ListSubmodulesRequestDto = z.infer<typeof ListSubmodulesRequestSchema>;
+
+export const InitSubmoduleRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  path: z.string().trim().min(1).optional(),
+});
+export type InitSubmoduleRequestDto = z.infer<typeof InitSubmoduleRequestSchema>;
+
+export const UpdateSubmoduleRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  path: z.string().trim().min(1).optional(),
+  init: z.boolean().default(false),
+  recursive: z.boolean().default(false),
+});
+export type UpdateSubmoduleRequestDto = z.infer<typeof UpdateSubmoduleRequestSchema>;
+
+export const WorktreeInfoSchema = z.object({
+  path: z.string(),
+  name: z.string(),
+  headCommitHash: z.string().nullable(),
+  shortHash: z.string().nullable(),
+  branch: z.string().nullable(),
+  isBare: z.boolean(),
+  isDetached: z.boolean(),
+  isMain: z.boolean(),
+  isCurrent: z.boolean(),
+  isLocked: z.boolean(),
+  lockReason: z.string().nullable(),
+  isPrunable: z.boolean(),
+  prunableReason: z.string().nullable(),
+});
+export type WorktreeInfoDto = z.infer<typeof WorktreeInfoSchema>;
+
+export const ListWorktreesRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+});
+export type ListWorktreesRequestDto = z.infer<typeof ListWorktreesRequestSchema>;
+
+export const AddWorktreeRequestSchema = z
+  .object({
+    repoPath: z.string().trim().min(1),
+    path: z.string().trim().min(1, 'Worktree target path is required'),
+    branch: z.string().trim().min(1).optional(),
+    newBranch: z.string().trim().min(1).optional(),
+    detach: z.boolean().optional(),
+  })
+  .refine((data) => !(data.detach === true && data.newBranch !== undefined), {
+    message: 'Cannot specify both --detach and a new branch name',
+    path: ['newBranch'],
+  });
+export type AddWorktreeRequestDto = z.infer<typeof AddWorktreeRequestSchema>;
+
+export const RemoveWorktreeRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  worktreePath: z.string().trim().min(1, 'Worktree path is required'),
+  force: z.boolean().default(false),
+});
+export type RemoveWorktreeRequestDto = z.infer<typeof RemoveWorktreeRequestSchema>;

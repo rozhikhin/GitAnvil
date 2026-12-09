@@ -41,6 +41,12 @@ const api: GitAnvilApi = {
       ipcRenderer.removeListener(IPC_CHANNELS.GIT_REMOTE_PROGRESS, wrapped);
     };
   },
+  listSubmodules: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_SUBMODULES_LIST, req),
+  initSubmodule: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_SUBMODULES_INIT, req),
+  updateSubmodule: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_SUBMODULES_UPDATE, req),
+  listWorktrees: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_WORKTREES_LIST, req),
+  addWorktree: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_WORKTREES_ADD, req),
+  removeWorktree: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_WORKTREES_REMOVE, req),
   createChangelist: (req) => ipcRenderer.invoke(IPC_CHANNELS.CHANGELIST_CREATE, req),
   moveFileToChangelist: (req) => ipcRenderer.invoke(IPC_CHANNELS.CHANGELIST_MOVE_FILE, req),
   setActiveChangelist: (req) => ipcRenderer.invoke(IPC_CHANNELS.CHANGELIST_SET_ACTIVE, req),

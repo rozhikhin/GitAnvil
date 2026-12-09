@@ -70,6 +70,12 @@ function createMocks() {
     applyShelf: vi.fn().mockResolvedValue(ok({ summary: 'Applied stash@{0}' })),
     dropShelf: vi.fn().mockResolvedValue(ok({ summary: 'Dropped stash@{0}' })),
     applyPatch: vi.fn().mockResolvedValue(ok({ summary: 'Applied patch' })),
+    listSubmodules: vi.fn(),
+    initSubmodule: vi.fn(),
+    updateSubmodule: vi.fn(),
+    listWorktrees: vi.fn(),
+    addWorktree: vi.fn(),
+    removeWorktree: vi.fn(),
   };
 
   const getWorkspaceSnapshot = {

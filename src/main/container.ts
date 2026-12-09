@@ -82,11 +82,24 @@ import {
   GetWorkspaceSnapshotUseCase,
   type WorkspaceSnapshot,
 } from '@core/repository/application/GetWorkspaceSnapshotUseCase';
+import {
+  ManageSubmodulesUseCase,
+  type InitSubmoduleUseCaseInput,
+  type UpdateSubmoduleUseCaseInput,
+} from '@core/repository/application/ManageSubmodulesUseCase';
+import {
+  ManageWorktreesUseCase,
+  type AddWorktreeUseCaseInput,
+  type RemoveWorktreeUseCaseInput,
+} from '@core/repository/application/ManageWorktreesUseCase';
 import type {
   ActiveGitOperation,
   RepositoryInfo,
 } from '@core/repository/domain/entities/RepositoryInfo';
+import type { SubmoduleInfo } from '@core/repository/domain/entities/SubmoduleInfo';
+import type { WorktreeInfo } from '@core/repository/domain/entities/WorktreeInfo';
 import type {
+  AddWorktreeInput,
   ApplyPatchInput,
   ApplyShelfInput,
   BranchOperationOutcome,
@@ -101,12 +114,15 @@ import type {
   FetchInput,
   GetFileDiffOptions,
   GitRepositoryPort,
+  InitSubmoduleInput,
   MergeBranchInput,
   PullInput,
   PushInput,
   RebaseBranchInput,
   RemoteProgressCallback,
+  RemoveWorktreeInput,
   ResolveConflictInput,
+  UpdateSubmoduleInput,
 } from '@core/repository/domain/ports/GitRepositoryPort';
 import type {
   RecentRepositoryRecord,
@@ -332,6 +348,42 @@ class RoutingGitRepositoryAdapter implements GitRepositoryPort {
   ): Promise<Result<BranchOperationOutcome, AppError>> {
     return this.resolve(repoPath).applyPatch(repoPath, input);
   }
+
+  listSubmodules(repoPath: string): Promise<Result<SubmoduleInfo[], AppError>> {
+    return this.resolve(repoPath).listSubmodules(repoPath);
+  }
+
+  initSubmodule(
+    repoPath: string,
+    input: InitSubmoduleInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    return this.resolve(repoPath).initSubmodule(repoPath, input);
+  }
+
+  updateSubmodule(
+    repoPath: string,
+    input: UpdateSubmoduleInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    return this.resolve(repoPath).updateSubmodule(repoPath, input);
+  }
+
+  listWorktrees(repoPath: string): Promise<Result<WorktreeInfo[], AppError>> {
+    return this.resolve(repoPath).listWorktrees(repoPath);
+  }
+
+  addWorktree(
+    repoPath: string,
+    input: AddWorktreeInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    return this.resolve(repoPath).addWorktree(repoPath, input);
+  }
+
+  removeWorktree(
+    repoPath: string,
+    input: RemoveWorktreeInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    return this.resolve(repoPath).removeWorktree(repoPath, input);
+  }
 }
 
 export interface AppContainer {
@@ -389,6 +441,16 @@ export interface AppContainer {
   applyShelf(input: ApplyShelfUseCaseInput): Promise<Result<BranchOperationOutput, AppError>>;
   dropShelf(input: DropShelfUseCaseInput): Promise<Result<BranchOperationOutput, AppError>>;
   applyHunk(input: ApplyHunkActionInput): Promise<Result<BranchOperationOutput, AppError>>;
+  listSubmodules(repoPath: string): Promise<Result<SubmoduleInfo[], AppError>>;
+  initSubmodule(input: InitSubmoduleUseCaseInput): Promise<Result<BranchOperationOutput, AppError>>;
+  updateSubmodule(
+    input: UpdateSubmoduleUseCaseInput,
+  ): Promise<Result<BranchOperationOutput, AppError>>;
+  listWorktrees(repoPath: string): Promise<Result<WorktreeInfo[], AppError>>;
+  addWorktree(input: AddWorktreeUseCaseInput): Promise<Result<BranchOperationOutput, AppError>>;
+  removeWorktree(
+    input: RemoveWorktreeUseCaseInput,
+  ): Promise<Result<BranchOperationOutput, AppError>>;
   createChangelist(repoPath: string, name: string): Promise<Result<Changelist[], AppError>>;
   moveFileToChangelist(
     repoPath: string,
@@ -424,6 +486,8 @@ export function createAppContainer(workspaceFilePath: string, appVersion: string
   const applyHunkActionUseCase = new ApplyHunkActionUseCase(gitAdapter, getWorkspaceSnapshot);
   const getConflictDetailsUseCase = new GetConflictDetailsUseCase(gitAdapter);
   const resolveConflictUseCase = new ResolveConflictUseCase(gitAdapter, getWorkspaceSnapshot);
+  const manageSubmodulesUseCase = new ManageSubmodulesUseCase(gitAdapter, getWorkspaceSnapshot);
+  const manageWorktreesUseCase = new ManageWorktreesUseCase(gitAdapter, getWorkspaceSnapshot);
 
   async function openAndRecord(repoPath: string): Promise<Result<WorkspaceSnapshot, AppError>> {
     const snapshotRes = await getWorkspaceSnapshot.execute(repoPath);
@@ -590,6 +654,30 @@ export function createAppContainer(workspaceFilePath: string, appVersion: string
 
     applyHunk(input: ApplyHunkActionInput) {
       return applyHunkActionUseCase.execute(input);
+    },
+
+    listSubmodules(repoPath: string) {
+      return manageSubmodulesUseCase.list(repoPath);
+    },
+
+    initSubmodule(input: InitSubmoduleUseCaseInput) {
+      return manageSubmodulesUseCase.init(input);
+    },
+
+    updateSubmodule(input: UpdateSubmoduleUseCaseInput) {
+      return manageSubmodulesUseCase.update(input);
+    },
+
+    listWorktrees(repoPath: string) {
+      return manageWorktreesUseCase.list(repoPath);
+    },
+
+    addWorktree(input: AddWorktreeUseCaseInput) {
+      return manageWorktreesUseCase.add(input);
+    },
+
+    removeWorktree(input: RemoveWorktreeUseCaseInput) {
+      return manageWorktreesUseCase.remove(input);
     },
 
     createChangelist(repoPath: string, name: string) {

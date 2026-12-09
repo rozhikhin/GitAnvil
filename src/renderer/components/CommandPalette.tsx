@@ -3,6 +3,7 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   CloudDownload,
+  FolderGit2,
   FolderOpen,
   GitBranch,
   GitCommitHorizontal,
@@ -57,6 +58,8 @@ interface CommandPaletteProps {
   onContinueOperation?: (operation: ActiveGitOperationDto) => void;
   onSkipOperation?: (operation: ActiveGitOperationDto) => void;
   onAbortOperation?: (operation: ActiveGitOperationDto) => void;
+  onInitAllSubmodules?: () => void;
+  onUpdateSubmodulesRecursive?: () => void;
   onFetch?: () => void;
   onPull?: () => void;
   onPullRebase?: () => void;
@@ -91,6 +94,8 @@ export function CommandPalette({
   onContinueOperation,
   onSkipOperation,
   onAbortOperation,
+  onInitAllSubmodules,
+  onUpdateSubmodulesRecursive,
   onFetch,
   onPull,
   onPullRebase,
@@ -135,6 +140,12 @@ export function CommandPalette({
         label: 'View: Shelf / Stash',
         icon: <Layers size={14} />,
         run: () => onSwitchTool('shelf'),
+      },
+      {
+        id: 'tool-workspace',
+        label: 'View: Submodules & Worktrees',
+        icon: <FolderGit2 size={14} />,
+        run: () => onSwitchTool('workspace'),
       },
       {
         id: 'toggle-branches',
@@ -295,6 +306,26 @@ export function CommandPalette({
               label: `Git: Abort ${activeOperation}`,
               icon: <XCircle size={14} />,
               run: () => onAbortOperation(activeOperation),
+            },
+          ]
+        : []),
+      ...(onInitAllSubmodules
+        ? [
+            {
+              id: 'git-submodules-init-all',
+              label: 'Git: Init All Submodules',
+              icon: <FolderGit2 size={14} />,
+              run: onInitAllSubmodules,
+            },
+          ]
+        : []),
+      ...(onUpdateSubmodulesRecursive
+        ? [
+            {
+              id: 'git-submodules-update-recursive',
+              label: 'Git: Update Submodules (--init --recursive)',
+              icon: <FolderGit2 size={14} />,
+              run: onUpdateSubmodulesRecursive,
             },
           ]
         : []),
