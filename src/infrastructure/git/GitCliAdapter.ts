@@ -15,12 +15,16 @@ import type {
   RepositoryInfo,
 } from '@core/repository/domain/entities/RepositoryInfo';
 import type {
+  ApplyPatchInput,
+  ApplyShelfInput,
   BranchOperationOutcome,
   CheckoutInput,
   CherryPickInput,
   CommitChangesInput,
   CreateBranchInput,
+  CreateShelfInput,
   DeleteBranchInput,
+  DropShelfInput,
   FetchInput,
   GetFileDiffOptions,
   GitRepositoryPort,
@@ -260,13 +264,17 @@ export class GitCliAdapter implements GitRepositoryPort {
       ? statusRes.value.find((f) => f.path === filePath)
       : undefined;
 
-    if (matching?.status === 'untracked') {
+    if (matching?.status === 'untracked' && options?.scope !== 'staged') {
       return this.readUntrackedFileDiff(containedPath.value, filePath);
     }
 
-    const diffArgs = options?.staged
-      ? ['diff', '--cached', '--', filePath]
-      : ['diff', 'HEAD', '--', filePath];
+    const effectiveScope = options?.scope ?? (options?.staged ? 'staged' : 'head');
+    const diffArgs =
+      effectiveScope === 'staged'
+        ? ['diff', '--cached', '--', filePath]
+        : effectiveScope === 'unstaged'
+          ? ['diff', '--', filePath]
+          : ['diff', 'HEAD', '--', filePath];
 
     let diffRes = await this.runner.run(diffArgs, { cwd: repoPath });
     if (isErr(diffRes)) {
@@ -560,6 +568,75 @@ export class GitCliAdapter implements GitRepositoryPort {
     return ok({
       summary: input.forceWithLease ? 'Force-pushed (--force-with-lease)' : 'Pushed to remote',
     });
+  }
+
+  async createShelf(
+    repoPath: string,
+    input: CreateShelfInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const args = ['stash', 'push'];
+    if (input.includeUntracked) {
+      args.push('-u');
+    }
+    args.push('-m', input.name);
+    if (input.paths && input.paths.length > 0) {
+      args.push('--', ...input.paths);
+    }
+
+    const res = await this.runner.run(args, { cwd: repoPath });
+    if (isErr(res)) {
+      return err(classifyGitError('shelve', res.error));
+    }
+    if (/No local changes to save/i.test(res.value.stdout)) {
+      return err(validationError('No local changes to shelve'));
+    }
+    return ok({ summary: `Shelved "${input.name}"` });
+  }
+
+  async applyShelf(
+    repoPath: string,
+    input: ApplyShelfInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const subcommand = input.pop ? 'pop' : 'apply';
+    const res = await this.runner.run(['stash', subcommand, input.shelfId], { cwd: repoPath });
+    if (isErr(res)) {
+      return err(classifyGitError(input.pop ? 'pop shelf' : 'apply shelf', res.error));
+    }
+    return ok({
+      summary: input.pop ? `Popped ${input.shelfId}` : `Applied ${input.shelfId}`,
+    });
+  }
+
+  async dropShelf(
+    repoPath: string,
+    input: DropShelfInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const res = await this.runner.run(['stash', 'drop', input.shelfId], { cwd: repoPath });
+    if (isErr(res)) {
+      return err(classifyGitError('drop shelf', res.error));
+    }
+    return ok({ summary: `Dropped ${input.shelfId}` });
+  }
+
+  async applyPatch(
+    repoPath: string,
+    input: ApplyPatchInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const contained = this.resolveContainedFilePath(repoPath, input.filePath);
+    if (isErr(contained)) return contained;
+
+    const args = ['apply'];
+    if (input.cached) args.push('--cached');
+    if (input.reverse) args.push('--reverse');
+    args.push('--recount', '--whitespace=nowarn', '-');
+
+    const res = await this.runner.runWithStdin(args, { cwd: repoPath }, input.patch);
+    if (isErr(res)) {
+      return err(classifyGitError('apply hunk patch', res.error));
+    }
+
+    const verb = input.reverse ? (input.cached ? 'Unstaged' : 'Reverted') : 'Staged';
+    return ok({ summary: `${verb} changes in ${input.filePath}` });
   }
 
   private async runRemoteSync(

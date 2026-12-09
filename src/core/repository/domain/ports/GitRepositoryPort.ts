@@ -8,9 +8,12 @@ import type { AppError } from '@shared/kernel/errors';
 import type { Result } from '@shared/kernel/result';
 import type { ActiveGitOperation, RepositoryInfo } from '../entities/RepositoryInfo';
 
+export type DiffScope = 'head' | 'unstaged' | 'staged';
+
 export interface GetFileDiffOptions {
   readonly commitHash?: string;
   readonly staged?: boolean;
+  readonly scope?: DiffScope;
   readonly stashRef?: string;
 }
 
@@ -86,6 +89,28 @@ export interface PushInput {
   readonly forceWithLease?: boolean;
 }
 
+export interface CreateShelfInput {
+  readonly name: string;
+  readonly paths?: readonly string[];
+  readonly includeUntracked: boolean;
+}
+
+export interface ApplyShelfInput {
+  readonly shelfId: string;
+  readonly pop: boolean;
+}
+
+export interface DropShelfInput {
+  readonly shelfId: string;
+}
+
+export interface ApplyPatchInput {
+  readonly filePath: string;
+  readonly patch: string;
+  readonly cached: boolean;
+  readonly reverse: boolean;
+}
+
 /**
  * Hexagonal port abstracting Git repository operations away from CLI / libgit2 / demo backends.
  */
@@ -146,5 +171,21 @@ export interface GitRepositoryPort {
     repoPath: string,
     input: PushInput,
     onProgress?: RemoteProgressCallback,
+  ): Promise<Result<BranchOperationOutcome, AppError>>;
+  createShelf(
+    repoPath: string,
+    input: CreateShelfInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>>;
+  applyShelf(
+    repoPath: string,
+    input: ApplyShelfInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>>;
+  dropShelf(
+    repoPath: string,
+    input: DropShelfInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>>;
+  applyPatch(
+    repoPath: string,
+    input: ApplyPatchInput,
   ): Promise<Result<BranchOperationOutcome, AppError>>;
 }

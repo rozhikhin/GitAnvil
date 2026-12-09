@@ -4,6 +4,12 @@ All notable changes to **GitAnvil** are documented in this file following [Keep 
 
 ## [Unreleased] — Phase 2 (Core Git Operations)
 
+### Added (`007-interactive-shelf-and-hunks`)
+
+- **Shared IPC & Core**: Added `DiffScopeSchema` (`head` | `unstaged` | `staged`), `shelf:create`/`shelf:apply`/`shelf:drop` and `diff:applyHunk` IPC contracts, `PatchBuilderService` (whole-hunk & line-level forward/reverse unified patch synthesis), `ManageShelfUseCase`, and `ApplyHunkActionUseCase`.
+- **Git CLI & Demo**: Added `GitCliRunner.runWithStdin` (`spawn`, `shell: false`) for temp-file-free `git apply --recount`, scoped diffs, and stash push/apply/pop/drop in `GitCliAdapter` and `DemoRepositoryAdapter`.
+- **Workbench UI**: Added `+ Shelve`, `Apply`, `Pop`, and `Drop` controls in `ShelfPanel`; `Unstaged`/`Staged` scope toggle, hunk action buttons, and line-level selection checkboxes in `DiffViewer`; and `Shelve Checked` + `Staged` badges in `CommitPanel`.
+
 ### Added (`006-remote-sync`)
 
 - **Shared Kernel & Streaming IPC**: Added `AUTH_ERROR`, `NON_FAST_FORWARD`, and `REMOTE_NOT_CONFIGURED` domain error codes, `remotes` on `RepositoryInfo`, streaming progress events (`git:remoteProgress`), and Zod-validated `git:fetch`, `git:pull`, and `git:push` IPC endpoints.

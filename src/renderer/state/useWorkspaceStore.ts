@@ -6,6 +6,7 @@ import type {
   CommitDetailsDto,
   CommitFilterDto,
   FileDiffDto,
+  HunkActionDto,
   PullStrategyDto,
   RecentRepositoryDto,
   RemoteProgressEventDto,
@@ -50,6 +51,7 @@ export interface WorkspaceState {
   commitDiffFile: string | null;
   commitDiff: FileDiffDto | null;
   commitDiffMode: DiffViewMode;
+  commitDiffScope: 'unstaged' | 'staged';
 
   shelfDiffFile: string | null;
   shelfDiff: FileDiffDto | null;
@@ -69,10 +71,11 @@ export interface WorkspaceState {
   selectCommit(commitHash: string): Promise<void>;
   jumpToCommit(hashOrPrefix: string): Promise<void>;
   openCommitFileDiff(filePath: string, commitHash: string): Promise<void>;
-  openWorkingTreeDiff(filePath: string): Promise<void>;
+  openWorkingTreeDiff(filePath: string, scope?: 'unstaged' | 'staged'): Promise<void>;
   openShelfFileDiff(stashRef: string, filePath: string): Promise<void>;
   setLogDiffMode(mode: DiffViewMode): void;
   setCommitDiffMode(mode: DiffViewMode): void;
+  setCommitDiffScope(scope: 'unstaged' | 'staged'): Promise<void>;
   setShelfDiffMode(mode: DiffViewMode): void;
   createChangelist(name: string): Promise<boolean>;
   moveFileToChangelist(filePath: string, targetChangelistId: string): Promise<void>;
@@ -95,6 +98,18 @@ export interface WorkspaceState {
   fetchRemote(prune?: boolean): Promise<boolean>;
   pullRemote(strategy?: PullStrategyDto): Promise<boolean>;
   pushRemote(options?: { setUpstream?: boolean; forceWithLease?: boolean }): Promise<boolean>;
+  createShelf(
+    name: string,
+    options?: { paths?: string[]; includeUntracked?: boolean },
+  ): Promise<boolean>;
+  applyShelf(shelfId: string, pop?: boolean): Promise<boolean>;
+  dropShelf(shelfId: string): Promise<boolean>;
+  applyHunkAction(
+    filePath: string,
+    hunkIndex: number,
+    action: HunkActionDto,
+    selectedLineIndices?: number[],
+  ): Promise<boolean>;
   setRemoteProgress(event: RemoteProgressEventDto | null): void;
   setCommandPaletteOpen(open: boolean): void;
   clearError(): void;
@@ -183,6 +198,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     commitDiffFile: null,
     commitDiff: null,
     commitDiffMode: 'side-by-side',
+    commitDiffScope: 'unstaged',
 
     shelfDiffFile: null,
     shelfDiff: null,
@@ -460,12 +476,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       set({ logDiff: res.value });
     },
 
-    async openWorkingTreeDiff(filePath: string) {
+    async openWorkingTreeDiff(filePath: string, scope?: 'unstaged' | 'staged') {
       const seq = ++commitDiffSeq;
-      set({ commitDiffFile: filePath });
+      const effectiveScope = scope ?? get().commitDiffScope;
+      set({ commitDiffFile: filePath, commitDiffScope: effectiveScope });
       const res = await gitAnvilClient.getFileDiff({
         repoPath: get().activeRepoPath,
         filePath,
+        scope: effectiveScope,
       });
       if (seq !== commitDiffSeq) return;
       if (isErr(res)) {
@@ -497,6 +515,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
 
     setCommitDiffMode(mode: DiffViewMode) {
       set({ commitDiffMode: mode });
+    },
+
+    async setCommitDiffScope(scope: 'unstaged' | 'staged') {
+      set({ commitDiffScope: scope });
+      const file = get().commitDiffFile;
+      if (file) {
+        await get().openWorkingTreeDiff(file, scope);
+      }
     },
 
     setShelfDiffMode(mode: DiffViewMode) {
@@ -699,6 +725,57 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
           ...(options?.forceWithLease !== undefined
             ? { forceWithLease: options.forceWithLease }
             : {}),
+        }),
+      );
+      return result.ok;
+    },
+
+    async createShelf(name: string, options?: { paths?: string[]; includeUntracked?: boolean }) {
+      const result = await runBranchMutation(() =>
+        gitAnvilClient.createShelf({
+          repoPath: get().activeRepoPath,
+          name,
+          ...(options?.paths !== undefined ? { paths: options.paths } : {}),
+          includeUntracked: options?.includeUntracked ?? true,
+        }),
+      );
+      return result.ok;
+    },
+
+    async applyShelf(shelfId: string, pop = false) {
+      const result = await runBranchMutation(() =>
+        gitAnvilClient.applyShelf({
+          repoPath: get().activeRepoPath,
+          shelfId,
+          pop,
+        }),
+      );
+      return result.ok;
+    },
+
+    async dropShelf(shelfId: string) {
+      const result = await runBranchMutation(() =>
+        gitAnvilClient.dropShelf({
+          repoPath: get().activeRepoPath,
+          shelfId,
+        }),
+      );
+      return result.ok;
+    },
+
+    async applyHunkAction(
+      filePath: string,
+      hunkIndex: number,
+      action: HunkActionDto,
+      selectedLineIndices?: number[],
+    ) {
+      const result = await runBranchMutation(() =>
+        gitAnvilClient.applyHunk({
+          repoPath: get().activeRepoPath,
+          filePath,
+          hunkIndex,
+          action,
+          ...(selectedLineIndices !== undefined ? { selectedLineIndices } : {}),
         }),
       );
       return result.ok;

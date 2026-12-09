@@ -175,4 +175,49 @@ describe('Main Composition Root (createAppContainer)', () => {
       expect(pushRes.value.snapshot.repository.behind).toBe(0);
     }
   });
+
+  it('creates, applies, and drops shelf entries and executes applyHunk through createAppContainer', async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'gitanvil-container-shelf-'));
+    cleanups.push(() => rm(tempDir, { recursive: true, force: true }));
+
+    const repo = await createTempGitRepo();
+    cleanups.push(repo.cleanup);
+
+    const container = createAppContainer(join(tempDir, 'workspace.json'), '0.1.0');
+
+    // Stage one hunk of README.md via applyHunk
+    const stagedHunk = await container.applyHunk({
+      repoPath: repo.path,
+      filePath: 'README.md',
+      hunkIndex: 0,
+      action: 'stage',
+    });
+    expect(isOk(stagedHunk)).toBe(true);
+    if (isOk(stagedHunk)) {
+      const readme = stagedHunk.value.snapshot.changelists
+        .flatMap((c) => c.files)
+        .find((f) => f.path === 'README.md');
+      expect(readme?.staged).toBe(true);
+    }
+
+    // Create, apply (pop), and verify shelf lifecycle
+    const shelved = await container.createShelf({
+      repoPath: repo.path,
+      name: 'WIP: container shelf',
+      includeUntracked: true,
+    });
+    expect(isOk(shelved)).toBe(true);
+    if (isOk(shelved)) {
+      expect(shelved.value.snapshot.shelfEntries).toHaveLength(1);
+      const popped = await container.applyShelf({
+        repoPath: repo.path,
+        shelfId: shelved.value.snapshot.shelfEntries[0]!.id,
+        pop: true,
+      });
+      expect(isOk(popped)).toBe(true);
+      if (isOk(popped)) {
+        expect(popped.value.snapshot.shelfEntries).toHaveLength(0);
+      }
+    }
+  });
 });

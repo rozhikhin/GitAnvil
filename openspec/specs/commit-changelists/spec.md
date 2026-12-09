@@ -69,3 +69,13 @@ The Commit panel SHALL provide a group checkbox on each changelist header to che
 - **GIVEN** the Commit message box is empty and `Amend last commit` is toggled on
 - **WHEN** the user toggles `Amend last commit`
 - **THEN** the textarea pre-fills with the `HEAD` commit message and allows committing even with zero newly checked files
+
+### Requirement: Shelve Checked Files & Partial Staging Feedback
+
+`CommitPanel` SHALL allow shelving checked working-tree files into a Shelf / Stash entry and SHALL indicate files that contain staged changes with a `Staged` badge.
+
+#### Scenario: Shelve checked files from CommitPanel
+
+- **GIVEN** one or more working-tree files are checked in `CommitPanel`
+- **WHEN** the user triggers `Shelve Checked`
+- **THEN** the checked files are shelved via `createShelf` and the changelist working tree refreshes cleanly

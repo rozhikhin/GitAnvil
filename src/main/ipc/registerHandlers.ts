@@ -3,13 +3,17 @@ import type { z } from 'zod';
 import { IPC_CHANNELS } from '@shared/ipc/channels';
 import {
   AbortOperationRequestSchema,
+  ApplyHunkRequestSchema,
+  ApplyShelfRequestSchema,
   CheckoutRequestSchema,
   CherryPickRequestSchema,
   CommitRequestSchema,
   CreateBranchRequestSchema,
   CreateChangelistRequestSchema,
+  CreateShelfRequestSchema,
   DeleteBranchRequestSchema,
   DeleteChangelistRequestSchema,
+  DropShelfRequestSchema,
   FetchRequestSchema,
   GetCommitDetailsRequestSchema,
   GetFileDiffRequestSchema,
@@ -252,6 +256,47 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC_CHANNELS.CHANGELIST_DELETE, (_event, rawInput) =>
     withValidatedInput(DeleteChangelistRequestSchema, rawInput, ({ repoPath, changelistId }) =>
       container.deleteChangelist(repoPath, changelistId),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.SHELF_CREATE, (_event, rawInput) =>
+    withValidatedInput(
+      CreateShelfRequestSchema,
+      rawInput,
+      ({ repoPath, name, paths, includeUntracked }) =>
+        container.createShelf({
+          repoPath,
+          name,
+          ...(paths !== undefined ? { paths } : {}),
+          includeUntracked,
+        }),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.SHELF_APPLY, (_event, rawInput) =>
+    withValidatedInput(ApplyShelfRequestSchema, rawInput, ({ repoPath, shelfId, pop }) =>
+      container.applyShelf({ repoPath, shelfId, pop }),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.SHELF_DROP, (_event, rawInput) =>
+    withValidatedInput(DropShelfRequestSchema, rawInput, ({ repoPath, shelfId }) =>
+      container.dropShelf({ repoPath, shelfId }),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.DIFF_APPLY_HUNK, (_event, rawInput) =>
+    withValidatedInput(
+      ApplyHunkRequestSchema,
+      rawInput,
+      ({ repoPath, filePath, hunkIndex, action, selectedLineIndices }) =>
+        container.applyHunk({
+          repoPath,
+          filePath,
+          hunkIndex,
+          action,
+          ...(selectedLineIndices !== undefined ? { selectedLineIndices } : {}),
+        }),
     ),
   );
 }

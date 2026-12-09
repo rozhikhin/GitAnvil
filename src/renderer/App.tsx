@@ -35,6 +35,7 @@ export function App() {
     commitDiffFile,
     commitDiff,
     commitDiffMode,
+    commitDiffScope,
     shelfDiffFile,
     shelfDiff,
     shelfDiffMode,
@@ -55,6 +56,7 @@ export function App() {
     openShelfFileDiff,
     setLogDiffMode,
     setCommitDiffMode,
+    setCommitDiffScope,
     setShelfDiffMode,
     createChangelist,
     moveFileToChangelist,
@@ -71,6 +73,10 @@ export function App() {
     fetchRemote,
     pullRemote,
     pushRemote,
+    createShelf,
+    applyShelf,
+    dropShelf,
+    applyHunkAction,
     setRemoteProgress,
     setCommandPaletteOpen,
     clearError,
@@ -331,11 +337,31 @@ export function App() {
               selectedDiffFile={commitDiffFile}
               activeDiff={commitDiff}
               diffViewMode={commitDiffMode}
+              diffScope={commitDiffScope}
               loading={loading}
               headCommitSubject={headCommitSubject}
               headCommitBody={headCommitBody}
               onSelectFile={(filePath) => void openWorkingTreeDiff(filePath)}
               onDiffModeChange={setCommitDiffMode}
+              onDiffScopeChange={(scope) => void setCommitDiffScope(scope)}
+              onStageHunk={(hunkIndex, lines) => {
+                if (commitDiffFile) {
+                  void applyHunkAction(commitDiffFile, hunkIndex, 'stage', lines);
+                }
+              }}
+              onUnstageHunk={(hunkIndex, lines) => {
+                if (commitDiffFile) {
+                  void applyHunkAction(commitDiffFile, hunkIndex, 'unstage', lines);
+                }
+              }}
+              onRevertHunk={(hunkIndex, lines) => {
+                if (commitDiffFile) {
+                  void applyHunkAction(commitDiffFile, hunkIndex, 'revert', lines);
+                }
+              }}
+              onShelveFiles={(paths) =>
+                createShelf(`WIP: ${paths.length} file(s)`, { paths, includeUntracked: true })
+              }
               onCreateChangelist={createChangelist}
               onMoveFile={moveFileToChangelist}
               onSetActiveChangelist={setActiveChangelist}
@@ -348,8 +374,12 @@ export function App() {
               selectedFilePath={shelfDiffFile}
               activeDiff={shelfDiff}
               diffViewMode={shelfDiffMode}
-              onSelectFile={(shelfId, filePath) => void openShelfFileDiff(filePath, shelfId)}
+              loading={loading}
+              onSelectFile={(shelfId, filePath) => void openShelfFileDiff(shelfId, filePath)}
               onDiffModeChange={setShelfDiffMode}
+              onCreateShelf={(name, includeUntracked) => createShelf(name, { includeUntracked })}
+              onApplyShelf={(shelfId, pop) => applyShelf(shelfId, pop)}
+              onDropShelf={(shelfId) => dropShelf(shelfId)}
             />
           )}
         </main>

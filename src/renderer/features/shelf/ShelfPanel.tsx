@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Layers } from 'lucide-react';
+import { ArchiveRestore, Layers, Play, Plus, Trash2, X } from 'lucide-react';
 import type { FileDiffDto, ShelfEntryDto } from '@shared/ipc/schemas';
 import { FilePathLabel } from '../../components/FilePathLabel';
 import { SplitHandle } from '../../components/SplitHandle';
@@ -12,8 +12,12 @@ interface ShelfPanelProps {
   selectedFilePath?: string | null;
   activeDiff?: FileDiffDto | null;
   diffViewMode?: DiffViewMode;
+  loading?: boolean;
   onSelectFile?: (shelfId: string, filePath: string) => void;
   onDiffModeChange?: (mode: DiffViewMode) => void;
+  onCreateShelf?: (name: string, includeUntracked: boolean) => Promise<boolean>;
+  onApplyShelf?: (shelfId: string, pop: boolean) => Promise<boolean>;
+  onDropShelf?: (shelfId: string) => Promise<boolean>;
 }
 
 export function ShelfPanel({
@@ -21,12 +25,19 @@ export function ShelfPanel({
   selectedFilePath,
   activeDiff,
   diffViewMode = 'unified',
+  loading = false,
   onSelectFile,
   onDiffModeChange,
+  onCreateShelf,
+  onApplyShelf,
+  onDropShelf,
 }: ShelfPanelProps) {
   const [selectedId, setSelectedId] = useState<string | null>(entries[0]?.id ?? null);
   const [listWidth, setListWidth] = useState(300);
   const [filesPaneWidth, setFilesPaneWidth] = useState(320);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [shelfName, setShelfName] = useState('');
+  const [includeUntracked, setIncludeUntracked] = useState(true);
 
   const selected = entries.find((e) => e.id === selectedId) ?? entries[0] ?? null;
 
@@ -34,6 +45,16 @@ export function ShelfPanel({
     setSelectedId(entry.id);
     if (entry.files[0] && onSelectFile) {
       onSelectFile(entry.id, entry.files[0].path);
+    }
+  };
+
+  const handleCreateSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!shelfName.trim() || !onCreateShelf) return;
+    const ok = await onCreateShelf(shelfName.trim(), includeUntracked);
+    if (ok) {
+      setShelfName('');
+      setCreateOpen(false);
     }
   };
 
@@ -47,12 +68,81 @@ export function ShelfPanel({
           borderColor: 'var(--border-subtle)',
         }}
       >
-        <div
-          className="mb-2 px-2 text-xs font-semibold uppercase tracking-wide"
-          style={{ color: 'var(--text-secondary)' }}
-        >
-          Shelved Changes ({entries.length})
+        <div className="mb-2 flex items-center justify-between px-2">
+          <span
+            className="text-xs font-semibold uppercase tracking-wide"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            Shelved Changes ({entries.length})
+          </span>
+          {onCreateShelf && (
+            <button
+              type="button"
+              aria-label="New shelf"
+              title="Shelve current working tree changes"
+              onClick={() => setCreateOpen((prev) => !prev)}
+              className="flex h-5 w-5 items-center justify-center rounded hover:bg-[var(--bg-hover)]"
+              style={{ color: 'var(--accent)' }}
+            >
+              <Plus size={13} />
+            </button>
+          )}
         </div>
+
+        {createOpen && onCreateShelf && (
+          <form
+            onSubmit={(e) => void handleCreateSubmit(e)}
+            className="mb-2 space-y-2 rounded border p-2 text-xs"
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <input
+              autoFocus
+              aria-label="Shelf name"
+              value={shelfName}
+              onChange={(e) => setShelfName(e.target.value)}
+              placeholder="Shelf description..."
+              className="w-full rounded border px-2 py-1 text-xs outline-none"
+              style={{
+                backgroundColor: 'var(--bg-input)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-strong)',
+              }}
+            />
+            <label
+              className="flex items-center gap-1.5 text-[11px]"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <input
+                type="checkbox"
+                checked={includeUntracked}
+                onChange={(e) => setIncludeUntracked(e.target.checked)}
+              />
+              <span>Include untracked files</span>
+            </label>
+            <div className="flex justify-end gap-1.5">
+              <button
+                type="button"
+                aria-label="Cancel new shelf"
+                onClick={() => setCreateOpen(false)}
+                className="rounded border px-2 py-0.5 text-[11px] hover:bg-[var(--bg-hover)]"
+                style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+              >
+                <X size={11} />
+              </button>
+              <button
+                type="submit"
+                disabled={!shelfName.trim() || loading}
+                className="rounded px-2 py-0.5 text-[11px] font-medium disabled:opacity-50"
+                style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-text)' }}
+              >
+                Shelve
+              </button>
+            </div>
+          </form>
+        )}
 
         {entries.length === 0 ? (
           <div className="px-2 py-6 text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -119,6 +209,56 @@ export function ShelfPanel({
               Shelved from <span className="font-mono-code">{selected.branchName}</span> on{' '}
               {new Date(selected.createdAt).toLocaleString()}
             </p>
+
+            {(onApplyShelf || onDropShelf) && (
+              <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                {onApplyShelf && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={loading}
+                      aria-label="Apply shelf"
+                      onClick={() => void onApplyShelf(selected.id, false)}
+                      className="flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium disabled:opacity-50"
+                      style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-text)' }}
+                    >
+                      <Play size={11} />
+                      <span>Apply</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={loading}
+                      aria-label="Pop shelf"
+                      onClick={() => void onApplyShelf(selected.id, true)}
+                      className="flex items-center gap-1 rounded border px-2 py-1 text-[11px] hover:bg-[var(--bg-hover)] disabled:opacity-50"
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      <ArchiveRestore size={11} />
+                      <span>Pop</span>
+                    </button>
+                  </>
+                )}
+                {onDropShelf && (
+                  <button
+                    type="button"
+                    disabled={loading}
+                    aria-label="Drop shelf"
+                    onClick={() => void onDropShelf(selected.id)}
+                    className="flex items-center gap-1 rounded border px-2 py-1 text-[11px] hover:bg-[var(--bg-hover)] disabled:opacity-50"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--status-deleted)',
+                    }}
+                  >
+                    <Trash2 size={11} />
+                    <span>Drop</span>
+                  </button>
+                )}
+              </div>
+            )}
 
             <div className="mt-4 space-y-1.5">
               {selected.files.map((file) => {
