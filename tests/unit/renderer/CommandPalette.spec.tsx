@@ -134,4 +134,34 @@ describe('CommandPalette', () => {
     await user.click(screen.getByRole('button', { name: /Git: Push/i }));
     expect(onPush).toHaveBeenCalledTimes(1);
   });
+
+  it('exposes Resolve Merge Conflicts and Continue operation commands when active', async () => {
+    const user = userEvent.setup();
+    const onOpenConflictResolver = vi.fn();
+    const onContinueOperation = vi.fn();
+
+    render(
+      <CommandPalette
+        isOpen={true}
+        theme="dark"
+        activeOperation="rebase"
+        conflictedCount={2}
+        onClose={vi.fn()}
+        onSwitchTool={vi.fn()}
+        onToggleBranches={vi.fn()}
+        onToggleTheme={vi.fn()}
+        onOpenLocalRepo={vi.fn()}
+        onSwitchToDemo={vi.fn()}
+        onRefresh={vi.fn()}
+        onOpenConflictResolver={onOpenConflictResolver}
+        onContinueOperation={onContinueOperation}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Git: Resolve Merge Conflicts \(2\)/i }));
+    expect(onOpenConflictResolver).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: /Git: Continue rebase/i }));
+    expect(onContinueOperation).toHaveBeenCalledWith('rebase');
+  });
 });

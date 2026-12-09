@@ -1,6 +1,7 @@
 import type { Branch } from '@core/branches/domain/entities/Branch';
 import type { ShelfEntry } from '@core/branches/domain/entities/ShelfEntry';
 import type { Tag } from '@core/branches/domain/entities/Tag';
+import type { ConflictFileDetails } from '@core/changes/domain/entities/ConflictFile';
 import type { FileChange } from '@core/changes/domain/entities/FileChange';
 import type { Commit } from '@core/history/domain/entities/Commit';
 import type { RepositoryInfo } from '@core/repository/domain/entities/RepositoryInfo';
@@ -438,6 +439,113 @@ export const DEMO_SHELF_ENTRIES: ShelfEntry[] = [
         unstaged: true,
         insertions: 19,
         deletions: 11,
+      },
+    ],
+  },
+];
+
+export const DEMO_CONFLICT_FILES: ConflictFileDetails[] = [
+  {
+    filePath: 'src/infrastructure/git/parsers/GitDiffParser.ts',
+    kind: 'content',
+    isBinary: false,
+    eol: '\n',
+    baseContent: [
+      'export function normalizeDiffInput(raw: string): string {',
+      '  return raw;',
+      '}',
+      '',
+      'export const MAX_DIFF_LINES = 5000;',
+    ].join('\n'),
+    oursContent: [
+      'export function normalizeDiffInput(raw: string): string {',
+      "  return raw.replace(/\\r\\n/g, '\\n').trimEnd();",
+      '}',
+      '',
+      'export const MAX_DIFF_LINES = 10000;',
+    ].join('\n'),
+    theirsContent: [
+      'export function normalizeDiffInput(raw: string): string {',
+      "  return raw.replace(/\\r\\n/g, '\\n');",
+      '}',
+      '',
+      'export const MAX_DIFF_LINES = 8000;',
+    ].join('\n'),
+    workingContent: [
+      '<<<<<<< feature/dag-renderer',
+      "  return raw.replace(/\\r\\n/g, '\\n').trimEnd();",
+      '=======',
+      "  return raw.replace(/\\r\\n/g, '\\n');",
+      '>>>>>>> fix/diff-unicode',
+      '',
+      '<<<<<<< feature/dag-renderer',
+      'export const MAX_DIFF_LINES = 10000;',
+      '=======',
+      'export const MAX_DIFF_LINES = 8000;',
+      '>>>>>>> fix/diff-unicode',
+    ].join('\n'),
+    oursLabel: 'feature/dag-renderer',
+    theirsLabel: 'fix/diff-unicode',
+    segments: [
+      {
+        kind: 'conflict',
+        id: 0,
+        oursLabel: 'feature/dag-renderer',
+        theirsLabel: 'fix/diff-unicode',
+        baseLines: [
+          'export function normalizeDiffInput(raw: string): string {',
+          '  return raw;',
+          '}',
+        ],
+        oursLines: [
+          'export function normalizeDiffInput(raw: string): string {',
+          "  return raw.replace(/\\r\\n/g, '\\n').trimEnd();",
+          '}',
+        ],
+        theirsLines: [
+          'export function normalizeDiffInput(raw: string): string {',
+          "  return raw.replace(/\\r\\n/g, '\\n');",
+          '}',
+        ],
+      },
+      { kind: 'common', lines: [''] },
+      {
+        kind: 'conflict',
+        id: 1,
+        oursLabel: 'feature/dag-renderer',
+        theirsLabel: 'fix/diff-unicode',
+        baseLines: ['export const MAX_DIFF_LINES = 5000;'],
+        oursLines: ['export const MAX_DIFF_LINES = 10000;'],
+        theirsLines: ['export const MAX_DIFF_LINES = 8000;'],
+      },
+    ],
+  },
+  {
+    filePath: 'src/core/changes/domain/entities/FileDiff.ts',
+    kind: 'content',
+    isBinary: false,
+    eol: '\n',
+    baseContent: "export type DiffStatus = 'modified' | 'added' | 'deleted';\n",
+    oursContent: "export type DiffStatus = 'modified' | 'added' | 'deleted' | 'renamed';\n",
+    theirsContent: "export type DiffStatus = 'modified' | 'added' | 'deleted' | 'conflicted';\n",
+    workingContent: [
+      '<<<<<<< feature/dag-renderer',
+      "export type DiffStatus = 'modified' | 'added' | 'deleted' | 'renamed';",
+      '=======',
+      "export type DiffStatus = 'modified' | 'added' | 'deleted' | 'conflicted';",
+      '>>>>>>> fix/diff-unicode',
+    ].join('\n'),
+    oursLabel: 'feature/dag-renderer',
+    theirsLabel: 'fix/diff-unicode',
+    segments: [
+      {
+        kind: 'conflict',
+        id: 0,
+        oursLabel: 'feature/dag-renderer',
+        theirsLabel: 'fix/diff-unicode',
+        baseLines: ["export type DiffStatus = 'modified' | 'added' | 'deleted';"],
+        oursLines: ["export type DiffStatus = 'modified' | 'added' | 'deleted' | 'renamed';"],
+        theirsLines: ["export type DiffStatus = 'modified' | 'added' | 'deleted' | 'conflicted';"],
       },
     ],
   },

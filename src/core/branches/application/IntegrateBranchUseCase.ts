@@ -2,7 +2,7 @@ import { CommitHash } from '@core/history/domain/value-objects/CommitHash';
 import type { GetWorkspaceSnapshotUseCase } from '@core/repository/application/GetWorkspaceSnapshotUseCase';
 import type { ActiveGitOperation } from '@core/repository/domain/entities/RepositoryInfo';
 import type { GitRepositoryPort } from '@core/repository/domain/ports/GitRepositoryPort';
-import { validationError, type AppError } from '@shared/kernel/errors';
+import { conflictError, validationError, type AppError } from '@shared/kernel/errors';
 import { err, isErr, type Result } from '@shared/kernel/result';
 import { BranchRef } from '../domain/value-objects/BranchRef';
 import { executeAndRefreshSnapshot, type BranchOperationOutput } from './BranchOperationOutput';
@@ -24,6 +24,11 @@ export interface CherryPickUseCaseInput {
 }
 
 export interface AbortOperationUseCaseInput {
+  readonly repoPath: string;
+  readonly operation: ActiveGitOperation;
+}
+
+export interface ContinueOperationUseCaseInput {
   readonly repoPath: string;
   readonly operation: ActiveGitOperation;
 }
@@ -106,6 +111,29 @@ export class IntegrateBranchUseCase {
     return executeAndRefreshSnapshot(
       input.repoPath,
       () => this.gitRepository.abortOperation(input.repoPath, input.operation),
+      this.getWorkspaceSnapshot,
+    );
+  }
+
+  async continueOperation(
+    input: ContinueOperationUseCaseInput,
+  ): Promise<Result<BranchOperationOutput, AppError>> {
+    const changesRes = await this.gitRepository.getWorkingTreeChanges(input.repoPath);
+    if (isErr(changesRes)) return changesRes;
+
+    const remainingConflicts = changesRes.value.filter((f) => f.status === 'conflicted');
+    if (remainingConflicts.length > 0) {
+      return err(
+        conflictError(
+          `Cannot continue ${input.operation}: ${remainingConflicts.length} conflicted file(s) remain`,
+          `Conflicted files: ${remainingConflicts.map((f) => f.path).join(', ')}`,
+        ),
+      );
+    }
+
+    return executeAndRefreshSnapshot(
+      input.repoPath,
+      () => this.gitRepository.continueOperation(input.repoPath, input.operation),
       this.getWorkspaceSnapshot,
     );
   }

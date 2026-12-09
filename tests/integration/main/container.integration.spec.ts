@@ -220,4 +220,51 @@ describe('Main Composition Root (createAppContainer)', () => {
       }
     }
   });
+
+  it('inspects, resolves, and continues merge conflicts through createAppContainer', async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'gitanvil-container-conflict-'));
+    cleanups.push(() => rm(tempDir, { recursive: true, force: true }));
+
+    const container = createAppContainer(join(tempDir, 'workspace.json'), '0.2.0');
+
+    const conflictMerge = await container.mergeBranch({
+      repoPath: 'demo://gitanvil',
+      sourceBranch: 'fix/diff-unicode',
+    });
+    expect(isErr(conflictMerge) && conflictMerge.error.code).toBe('CONFLICT_ERROR');
+
+    const snap = await container.getSnapshot('demo://gitanvil');
+    expect(isOk(snap)).toBe(true);
+    if (!isOk(snap)) return;
+
+    const conflicted = snap.value.changelists
+      .flatMap((c) => c.files)
+      .filter((f) => f.status === 'conflicted');
+    expect(conflicted.length).toBeGreaterThan(0);
+
+    const details = await container.getConflictDetails({
+      repoPath: 'demo://gitanvil',
+      filePath: conflicted[0]!.path,
+    });
+    expect(isOk(details)).toBe(true);
+
+    for (const file of conflicted) {
+      const resolved = await container.resolveConflict({
+        repoPath: 'demo://gitanvil',
+        filePath: file.path,
+        resolutionMode: 'content',
+        resolvedContent: '// resolved via container\n',
+      });
+      expect(isOk(resolved)).toBe(true);
+    }
+
+    const continued = await container.continueOperation({
+      repoPath: 'demo://gitanvil',
+      operation: 'merge',
+    });
+    expect(isOk(continued)).toBe(true);
+    if (isOk(continued)) {
+      expect(continued.value.snapshot.repository.activeOperation).toBeNull();
+    }
+  });
 });

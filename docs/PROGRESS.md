@@ -8,7 +8,7 @@ Last updated: **2026-12-09**
 | :---------- | :--------------------------------------------------------------------------------------------------------------------------------------------------- | :------------ | :------- |
 | **Phase 1** | Walking Skeleton (Workbench, Demo + Local Git, DAG, Changelists, Diff, Branches/Shelf, Linux & Windows, Docs & Archive)                              | **Completed** | **100%** |
 | **Phase 2** | Core Git Operations (Checkout, Create/Delete Branch, Merge, Rebase, Cherry-Pick, Fetch/Pull/Push, Interactive Shelve/Unshelve, Partial Hunk Staging) | **Completed** | **100%** |
-| **Phase 3** | Advanced Git Workflows (3-Way Merge Conflict Resolver, Visual Interactive Rebase, File History, Annotate/Blame, Submodules, Worktrees)               | Planned       | 0%       |
+| **Phase 3** | Advanced Git Workflows (3-Way Merge Conflict Resolver, Visual Interactive Rebase, File History, Annotate/Blame, Submodules, Worktrees)               | In Progress   | 25%      |
 | **Phase 4** | Polish & Distribution (Multi-tab Repositories, Virtualized 100k+ Commit Table, Signed `electron-builder` Releases)                                   | Planned       | 0%       |
 
 ---
@@ -36,12 +36,20 @@ Last updated: **2026-12-09**
 
 ---
 
+## Phase 3 Capability Checklist
+
+| Capability                                             | OpenSpec Canonical Spec                                                                                                                                                                                  | Implementation                                                                                                                                                                                                                                                       | Verified By                                                                                                                                                                                                                                                                                    |
+| :----------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `008-merge-conflict-resolver`: 3-Way Conflict Resolver | [merge-conflict-resolver](file:///data/repos/my/GitAnvil/openspec/specs/merge-conflict-resolver/spec.md), [branches-and-shelf](file:///data/repos/my/GitAnvil/openspec/specs/branches-and-shelf/spec.md) | `ConflictParserService`, `GetConflictDetailsUseCase`, `ResolveConflictUseCase`, `IntegrateBranchUseCase.continueOperation`, `GitCliRunner.runBuffer`, `GitCliAdapter`, `DemoRepositoryAdapter`, `MergeConflictResolverModal`, `App`, `CommitPanel`, `CommandPalette` | `ConflictParserService.spec.ts`, `ConflictResolutionUseCases.spec.ts`, `StoreAndDemo.spec.ts`, `GitCliAdapter.conflictResolver.integration.spec.ts`, `container.integration.spec.ts`, `MergeConflictResolverModal.spec.tsx`, `App.spec.tsx`, `CommitPanel.spec.tsx`, `CommandPalette.spec.tsx` |
+
+---
+
 ## Quality Metrics Snapshot
 
-- **OpenSpec**: 5 canonical specs, 0 active changes, 7 archived changes (`npm run openspec:validate` passing)
+- **OpenSpec**: 6 canonical specs, 0 active changes, 8 archived changes (`npm run openspec:validate` passing)
 - **TypeScript**: Strict mode (`noUncheckedIndexedAccess`, `noUnusedLocals`) across `tsconfig.node.json` & `tsconfig.web.json` — 0 errors
 - **ESLint Architectural Boundaries**: Hexagonal/DDD `no-restricted-imports` — 0 errors, 0 warnings
-- **Test Suite**: 35 test files, 119 tests passing (`Shared`, `Core`, `Parsers` & `GitErrorClassifier`, `Store/Demo`, `Real Git CLI Integration`, `Container Integration`, `React UI`)
+- **Test Suite**: 39 test files, 141 tests passing (`Shared`, `Core`, `Parsers` & `GitErrorClassifier`, `Store/Demo`, `Real Git CLI Integration`, `Container Integration`, `React UI`)
 - **Build**: `electron-vite build` produces `out/main/index.js`, `out/preload/index.js`, and `out/renderer/index.html`
 
 ---
@@ -56,3 +64,4 @@ Last updated: **2026-12-09**
 - **2026-12-09 — `005-branch-operations` (Archived)**: Delivered Phase 2 local branch and commit integration workflows (`Checkout` local/remote-tracking/detached commit, `Create Branch` with/without checkout & `startPoint`, safe `-d` / force `-D` `Delete Branch` with `BRANCH_NOT_MERGED` escalation, `Merge` including `--no-ff`, `Rebase`, `Cherry-Pick`, `activeOperation` detection, and `Abort`), `GitErrorClassifier` (`DIRTY_WORKING_TREE`, `CONFLICT_ERROR`, `BRANCH_NOT_MERGED`), full `GitCliAdapter` & `DemoRepositoryAdapter` support, `BranchDialog`, `BranchesPane` action menus, `CommitDetailsPane` & `GitLogView` commit actions, `CommandPalette` Git commands, and `App` in-progress abort banner.
 - **2026-12-09 — `006-remote-sync` (Archived)**: Delivered Phase 2 remote synchronization (`Fetch --prune`, `Pull` with `merge`/`rebase`/`ff-only`, `Push` with `-u` & `--force-with-lease`), streaming `GitCliRunner.runWithProgress` & `GitProgressParser` over `git:remoteProgress`, `AUTH_ERROR` / `NON_FAST_FORWARD` / `REMOTE_NOT_CONFIGURED` diagnostics in `GitErrorClassifier`, `RemoteSyncUseCase`, `GitCliAdapter` & `DemoRepositoryAdapter` parity, `TopToolbar` sync controls with ahead/behind badges, live `StatusBar` progress, `CommandPalette` remote actions, and `App` recovery actions.
 - **2026-12-09 — `007-interactive-shelf-and-hunks` (Archived)**: Completed Phase 2 with interactive Shelf / Git Stash management (`create`, `apply`, `pop`, `drop`) and hunk/line-level partial staging, unstaging, and reverting (`PatchBuilderService`, `ManageShelfUseCase`, `ApplyHunkActionUseCase`, `GitCliRunner.runWithStdin` over `git apply --recount`, `DiffViewer` `Unstaged`/`Staged` toggle & line checkboxes, `ShelfPanel` controls, and `CommitPanel` `Shelve Checked` + `Staged` badges).
+- **2026-12-09 — `008-merge-conflict-resolver` (Archived)**: Started Phase 3 with the 3-Way Merge Conflict Resolver (`Yours / Result / Theirs` + `:1:` Base), `ConflictParserService` (`diff2`/`diff3`, EOL preservation, unresolved marker guard), `GetConflictDetailsUseCase`, `ResolveConflictUseCase`, `IntegrateBranchUseCase.continueOperation`, `GitCliRunner.runBuffer` binary stage inspection, `GitCliAdapter` & `DemoRepositoryAdapter` parity (`merge`, `rebase`, `cherry-pick`, `modify/delete`, `binary`), `MergeConflictResolverModal`, and `Resolve Conflicts` / `Continue` / `Abort` controls across `App`, `CommitPanel`, and `CommandPalette`.

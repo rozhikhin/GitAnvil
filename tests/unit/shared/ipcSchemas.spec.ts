@@ -8,6 +8,10 @@ import {
   CheckoutRequestSchema,
   CherryPickRequestSchema,
   CommitRequestSchema,
+  ConflictFileDetailsSchema,
+  ConflictKindSchema,
+  ConflictResolutionModeSchema,
+  ContinueOperationRequestSchema,
   CreateBranchRequestSchema,
   CreateChangelistRequestSchema,
   CreateShelfRequestSchema,
@@ -17,6 +21,7 @@ import {
   DropShelfRequestSchema,
   FetchRequestSchema,
   GetCommitDetailsRequestSchema,
+  GetConflictDetailsRequestSchema,
   GetFileDiffRequestSchema,
   GetSnapshotRequestSchema,
   HunkActionSchema,
@@ -30,6 +35,7 @@ import {
   RemoteProgressEventSchema,
   RemoteSyncOperationSchema,
   RepositoryInfoSchema,
+  ResolveConflictRequestSchema,
   SetActiveChangelistRequestSchema,
   SetThemeRequestSchema,
 } from '@shared/ipc/schemas';
@@ -383,5 +389,87 @@ describe('IPC Channels & Zod Schemas', () => {
         action: 'stage',
       }).success,
     ).toBe(false);
+  });
+
+  it('validates merge conflict resolver and continueOperation schemas', () => {
+    expect(ConflictKindSchema.safeParse('content').success).toBe(true);
+    expect(ConflictKindSchema.safeParse('deleted-by-them').success).toBe(true);
+    expect(ConflictKindSchema.safeParse('binary').success).toBe(true);
+    expect(ConflictKindSchema.safeParse('unknown').success).toBe(false);
+
+    expect(ConflictResolutionModeSchema.safeParse('content').success).toBe(true);
+    expect(ConflictResolutionModeSchema.safeParse('delete').success).toBe(true);
+
+    expect(
+      GetConflictDetailsRequestSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+        filePath: 'src/App.tsx',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      GetConflictDetailsRequestSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+        filePath: '   ',
+      }).success,
+    ).toBe(false);
+
+    const contentModeMissingText = ResolveConflictRequestSchema.safeParse({
+      repoPath: 'demo://gitanvil',
+      filePath: 'src/App.tsx',
+      resolutionMode: 'content',
+    });
+    expect(contentModeMissingText.success).toBe(false);
+
+    const contentModeValid = ResolveConflictRequestSchema.safeParse({
+      repoPath: 'demo://gitanvil',
+      filePath: 'src/App.tsx',
+      resolvedContent: 'const x = 1;\n',
+    });
+    expect(contentModeValid.success).toBe(true);
+    if (contentModeValid.success) {
+      expect(contentModeValid.data.resolutionMode).toBe('content');
+    }
+
+    expect(
+      ResolveConflictRequestSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+        filePath: 'assets/logo.png',
+        resolutionMode: 'theirs',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      ContinueOperationRequestSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+        operation: 'rebase',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      ConflictFileDetailsSchema.safeParse({
+        filePath: 'src/a.ts',
+        kind: 'content',
+        isBinary: false,
+        eol: '\n',
+        baseContent: 'const a = 0;\n',
+        oursContent: 'const a = 1;\n',
+        theirsContent: 'const a = 2;\n',
+        workingContent: '<<<<<<< HEAD\nconst a = 1;\n=======\nconst a = 2;\n>>>>>>> feat\n',
+        oursLabel: 'HEAD',
+        theirsLabel: 'feat',
+        segments: [
+          {
+            kind: 'conflict',
+            id: 0,
+            oursLabel: 'HEAD',
+            theirsLabel: 'feat',
+            baseLines: ['const a = 0;'],
+            oursLines: ['const a = 1;'],
+            theirsLines: ['const a = 2;'],
+          },
+        ],
+      }).success,
+    ).toBe(true);
   });
 });

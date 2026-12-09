@@ -171,6 +171,39 @@ function installMockBridge(): GitAnvilApi & {
     abortOperation: vi
       .fn()
       .mockResolvedValue(ok({ summary: 'Aborted merge', snapshot: sampleSnapshot })),
+    continueOperation: vi
+      .fn()
+      .mockResolvedValue(ok({ summary: 'Continued merge', snapshot: sampleSnapshot })),
+    getConflictDetails: vi.fn().mockResolvedValue(
+      ok({
+        filePath: 'src/App.tsx',
+        kind: 'content',
+        isBinary: false,
+        eol: '\n',
+        baseContent: 'base\n',
+        oursContent: 'ours\n',
+        theirsContent: 'theirs\n',
+        workingContent: '<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> feat\n',
+        oursLabel: 'HEAD',
+        theirsLabel: 'feat',
+        segments: [
+          {
+            kind: 'conflict',
+            id: 0,
+            oursLabel: 'HEAD',
+            theirsLabel: 'feat',
+            baseLines: ['base'],
+            oursLines: ['ours'],
+            theirsLines: ['theirs'],
+          },
+        ],
+      }),
+    ),
+    resolveConflict: vi
+      .fn()
+      .mockResolvedValue(
+        ok({ summary: 'Marked src/App.tsx as resolved', snapshot: sampleSnapshot }),
+      ),
     fetch: vi.fn().mockResolvedValue(ok({ summary: 'Fetched origin', snapshot: sampleSnapshot })),
     pull: vi.fn().mockResolvedValue(ok({ summary: 'Pulled origin', snapshot: sampleSnapshot })),
     push: vi.fn().mockResolvedValue(ok({ summary: 'Pushed origin', snapshot: sampleSnapshot })),
@@ -208,6 +241,10 @@ describe('App Workbench', () => {
   beforeEach(() => {
     useWorkspaceStore.setState({
       commandPaletteOpen: false,
+      conflictModalOpen: false,
+      conflictFilePath: null,
+      conflictDetails: null,
+      conflictLoading: false,
       error: null,
       errorCode: null,
       activeTool: 'log',
@@ -388,6 +425,72 @@ describe('App Workbench', () => {
     expect(api.push).toHaveBeenLastCalledWith({
       repoPath: 'demo://gitanvil',
       forceWithLease: true,
+    });
+  });
+
+  it('displays Resolve Conflicts and Continue buttons in activeOperation banner and opens 3-way modal', async () => {
+    const user = userEvent.setup();
+    const api = installMockBridge();
+
+    const conflictedSnapshot: WorkspaceSnapshotDto = {
+      ...sampleSnapshot,
+      repository: {
+        ...sampleSnapshot.repository,
+        activeOperation: 'merge',
+      },
+      changelists: [
+        {
+          id: 'default',
+          name: 'Default Changelist',
+          isDefault: true,
+          isActive: true,
+          comment: '',
+          files: [
+            {
+              path: 'src/App.tsx',
+              oldPath: null,
+              status: 'conflicted',
+              staged: false,
+              unstaged: true,
+              insertions: null,
+              deletions: null,
+            },
+          ],
+        },
+      ],
+    };
+
+    vi.mocked(api.getInitialState).mockResolvedValueOnce(
+      ok({
+        appVersion: '0.2.0',
+        theme: 'dark',
+        activeRepoPath: 'demo://gitanvil',
+        recentRepositories: [],
+        snapshot: conflictedSnapshot,
+      }),
+    );
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Resolve Conflicts' })).toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: 'Continue merge' })).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: 'Resolve Conflicts' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('dialog', { name: 'Merge Conflict Resolver' })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Accept Yours' }));
+    await user.click(screen.getByRole('button', { name: /Save & Mark Resolved/i }));
+
+    expect(api.resolveConflict).toHaveBeenCalledWith({
+      repoPath: 'demo://gitanvil',
+      filePath: 'src/App.tsx',
+      resolutionMode: 'content',
+      resolvedContent: 'ours',
     });
   });
 });

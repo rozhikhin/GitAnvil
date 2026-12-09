@@ -5,6 +5,8 @@ import type {
   CheckoutKindDto,
   CommitDetailsDto,
   CommitFilterDto,
+  ConflictFileDetailsDto,
+  ConflictResolutionModeDto,
   FileDiffDto,
   HunkActionDto,
   PullStrategyDto,
@@ -25,6 +27,7 @@ let detailsSeq = 0;
 let logDiffSeq = 0;
 let commitDiffSeq = 0;
 let shelfDiffSeq = 0;
+let conflictSeq = 0;
 
 export interface WorkspaceState {
   loading: boolean;
@@ -56,6 +59,11 @@ export interface WorkspaceState {
   shelfDiffFile: string | null;
   shelfDiff: FileDiffDto | null;
   shelfDiffMode: DiffViewMode;
+
+  conflictModalOpen: boolean;
+  conflictFilePath: string | null;
+  conflictDetails: ConflictFileDetailsDto | null;
+  conflictLoading: boolean;
 
   commandPaletteOpen: boolean;
 
@@ -95,6 +103,15 @@ export interface WorkspaceState {
   rebaseBranch(ontoBranch: string): Promise<boolean>;
   cherryPickCommit(commitHash: string): Promise<boolean>;
   abortOperation(operation: ActiveGitOperationDto): Promise<boolean>;
+  continueOperation(operation: ActiveGitOperationDto): Promise<boolean>;
+  openConflictResolver(filePath?: string): Promise<void>;
+  closeConflictResolver(): void;
+  resolveConflictFile(input: {
+    filePath: string;
+    resolutionMode?: ConflictResolutionModeDto;
+    resolvedContent?: string;
+    allowConflictMarkers?: boolean;
+  }): Promise<boolean>;
   fetchRemote(prune?: boolean): Promise<boolean>;
   pullRemote(strategy?: PullStrategyDto): Promise<boolean>;
   pushRemote(options?: { setUpstream?: boolean; forceWithLease?: boolean }): Promise<boolean>;
@@ -203,6 +220,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     shelfDiffFile: null,
     shelfDiff: null,
     shelfDiffMode: 'unified',
+
+    conflictModalOpen: false,
+    conflictFilePath: null,
+    conflictDetails: null,
+    conflictLoading: false,
 
     commandPaletteOpen: false,
 
@@ -694,7 +716,119 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
           operation,
         }),
       );
+      if (result.ok) {
+        set({
+          conflictModalOpen: false,
+          conflictFilePath: null,
+          conflictDetails: null,
+          conflictLoading: false,
+        });
+      }
       return result.ok;
+    },
+
+    async continueOperation(operation: ActiveGitOperationDto) {
+      const result = await runBranchMutation(() =>
+        gitAnvilClient.continueOperation({
+          repoPath: get().activeRepoPath,
+          operation,
+        }),
+      );
+      if (result.ok) {
+        set({
+          conflictModalOpen: false,
+          conflictFilePath: null,
+          conflictDetails: null,
+          conflictLoading: false,
+        });
+      }
+      return result.ok;
+    },
+
+    async openConflictResolver(filePath?: string) {
+      const snapshot = get().snapshot;
+      const allConflicted = snapshot
+        ? snapshot.changelists.flatMap((c) => c.files).filter((f) => f.status === 'conflicted')
+        : [];
+      const targetPath = filePath ?? allConflicted[0]?.path ?? null;
+      if (!targetPath) return;
+
+      const seq = ++conflictSeq;
+      set({
+        conflictModalOpen: true,
+        conflictFilePath: targetPath,
+        conflictDetails: null,
+        conflictLoading: true,
+        error: null,
+        errorCode: null,
+      });
+
+      const res = await gitAnvilClient.getConflictDetails({
+        repoPath: get().activeRepoPath,
+        filePath: targetPath,
+      });
+      if (seq !== conflictSeq) return;
+
+      if (isErr(res)) {
+        set({
+          conflictLoading: false,
+          error: res.error.message,
+          errorCode: res.error.code,
+        });
+        return;
+      }
+
+      set({
+        conflictLoading: false,
+        conflictDetails: res.value,
+      });
+    },
+
+    closeConflictResolver() {
+      ++conflictSeq;
+      set({
+        conflictModalOpen: false,
+        conflictFilePath: null,
+        conflictDetails: null,
+        conflictLoading: false,
+      });
+    },
+
+    async resolveConflictFile(input) {
+      const result = await runBranchMutation(() =>
+        gitAnvilClient.resolveConflict({
+          repoPath: get().activeRepoPath,
+          filePath: input.filePath,
+          resolutionMode: input.resolutionMode ?? 'content',
+          ...(input.resolvedContent !== undefined
+            ? { resolvedContent: input.resolvedContent }
+            : {}),
+          ...(input.allowConflictMarkers !== undefined
+            ? { allowConflictMarkers: input.allowConflictMarkers }
+            : {}),
+        }),
+      );
+      if (!result.ok) return false;
+
+      const updatedSnapshot = get().snapshot;
+      const remaining = updatedSnapshot
+        ? updatedSnapshot.changelists
+            .flatMap((c) => c.files)
+            .filter((f) => f.status === 'conflicted')
+        : [];
+
+      if (remaining.length > 0 && remaining[0]) {
+        await get().openConflictResolver(remaining[0].path);
+      } else if (updatedSnapshot?.repository.activeOperation) {
+        set({
+          conflictFilePath: null,
+          conflictDetails: null,
+          conflictLoading: false,
+        });
+      } else {
+        get().closeConflictResolver();
+      }
+      return true;
     },
 
     async fetchRemote(prune = true) {

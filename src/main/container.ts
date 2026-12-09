@@ -18,6 +18,7 @@ import {
   IntegrateBranchUseCase,
   type AbortOperationUseCaseInput,
   type CherryPickUseCaseInput,
+  type ContinueOperationUseCaseInput,
   type MergeBranchUseCaseInput,
   type RebaseBranchUseCaseInput,
 } from '@core/branches/application/IntegrateBranchUseCase';
@@ -47,7 +48,16 @@ import {
   GetFileDiffUseCase,
   type GetFileDiffInput,
 } from '@core/changes/application/GetFileDiffUseCase';
+import {
+  GetConflictDetailsUseCase,
+  type GetConflictDetailsInput,
+} from '@core/changes/application/GetConflictDetailsUseCase';
+import {
+  ResolveConflictUseCase,
+  type ResolveConflictUseCaseInput,
+} from '@core/changes/application/ResolveConflictUseCase';
 import { ManageChangelistUseCase } from '@core/changes/application/ManageChangelistUseCase';
+import type { ConflictFileDetails } from '@core/changes/domain/entities/ConflictFile';
 import type { FileChange } from '@core/changes/domain/entities/FileChange';
 import type { FileDiff } from '@core/changes/domain/entities/FileDiff';
 import type { Commit, CommitDetails, CommitFilter } from '@core/history/domain/entities/Commit';
@@ -78,6 +88,7 @@ import type {
   PushInput,
   RebaseBranchInput,
   RemoteProgressCallback,
+  ResolveConflictInput,
 } from '@core/repository/domain/ports/GitRepositoryPort';
 import type {
   RecentRepositoryRecord,
@@ -194,6 +205,27 @@ class RoutingGitRepositoryAdapter implements GitRepositoryPort {
     return this.resolve(repoPath).abortOperation(repoPath, operation);
   }
 
+  continueOperation(
+    repoPath: string,
+    operation: ActiveGitOperation,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    return this.resolve(repoPath).continueOperation(repoPath, operation);
+  }
+
+  getConflictDetails(
+    repoPath: string,
+    filePath: string,
+  ): Promise<Result<ConflictFileDetails, AppError>> {
+    return this.resolve(repoPath).getConflictDetails(repoPath, filePath);
+  }
+
+  resolveConflict(
+    repoPath: string,
+    input: ResolveConflictInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    return this.resolve(repoPath).resolveConflict(repoPath, input);
+  }
+
   fetch(
     repoPath: string,
     input: FetchInput,
@@ -268,6 +300,15 @@ export interface AppContainer {
   abortOperation(
     input: AbortOperationUseCaseInput,
   ): Promise<Result<BranchOperationOutput, AppError>>;
+  continueOperation(
+    input: ContinueOperationUseCaseInput,
+  ): Promise<Result<BranchOperationOutput, AppError>>;
+  getConflictDetails(
+    input: GetConflictDetailsInput,
+  ): Promise<Result<ConflictFileDetails, AppError>>;
+  resolveConflict(
+    input: ResolveConflictUseCaseInput,
+  ): Promise<Result<BranchOperationOutput, AppError>>;
   fetch(
     input: FetchUseCaseInput,
     onProgress?: RemoteProgressCallback,
@@ -314,6 +355,8 @@ export function createAppContainer(workspaceFilePath: string, appVersion: string
   const remoteSyncUseCase = new RemoteSyncUseCase(gitAdapter, getWorkspaceSnapshot);
   const manageShelfUseCase = new ManageShelfUseCase(gitAdapter, getWorkspaceSnapshot);
   const applyHunkActionUseCase = new ApplyHunkActionUseCase(gitAdapter, getWorkspaceSnapshot);
+  const getConflictDetailsUseCase = new GetConflictDetailsUseCase(gitAdapter);
+  const resolveConflictUseCase = new ResolveConflictUseCase(gitAdapter, getWorkspaceSnapshot);
 
   async function openAndRecord(repoPath: string): Promise<Result<WorkspaceSnapshot, AppError>> {
     const snapshotRes = await getWorkspaceSnapshot.execute(repoPath);
@@ -420,6 +463,18 @@ export function createAppContainer(workspaceFilePath: string, appVersion: string
 
     abortOperation(input: AbortOperationUseCaseInput) {
       return integrateBranchUseCase.abortOperation(input);
+    },
+
+    continueOperation(input: ContinueOperationUseCaseInput) {
+      return integrateBranchUseCase.continueOperation(input);
+    },
+
+    getConflictDetails(input: GetConflictDetailsInput) {
+      return getConflictDetailsUseCase.execute(input);
+    },
+
+    resolveConflict(input: ResolveConflictUseCaseInput) {
+      return resolveConflictUseCase.execute(input);
     },
 
     fetch(input: FetchUseCaseInput, onProgress?: RemoteProgressCallback) {

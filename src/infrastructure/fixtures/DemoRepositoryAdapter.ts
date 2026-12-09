@@ -1,6 +1,7 @@
 import type { Branch } from '@core/branches/domain/entities/Branch';
 import type { ShelfEntry } from '@core/branches/domain/entities/ShelfEntry';
 import type { Tag } from '@core/branches/domain/entities/Tag';
+import type { ConflictFileDetails } from '@core/changes/domain/entities/ConflictFile';
 import type { FileChange } from '@core/changes/domain/entities/FileChange';
 import type { FileDiff } from '@core/changes/domain/entities/FileDiff';
 import type { Commit, CommitDetails, CommitFilter } from '@core/history/domain/entities/Commit';
@@ -27,9 +28,11 @@ import type {
   PushInput,
   RebaseBranchInput,
   RemoteProgressCallback,
+  ResolveConflictInput,
 } from '@core/repository/domain/ports/GitRepositoryPort';
 import {
   branchNotMergedError,
+  conflictError,
   nonFastForwardError,
   validationError,
   type AppError,
@@ -39,6 +42,7 @@ import { parseGitDiff } from '@infra/git/parsers/GitDiffParser';
 import {
   DEMO_BRANCHES,
   DEMO_COMMITS,
+  DEMO_CONFLICT_FILES,
   DEMO_RAW_DIFFS,
   DEMO_REPOSITORY_INFO,
   DEMO_SHELF_ENTRIES,
@@ -66,6 +70,9 @@ export class DemoRepositoryAdapter implements GitRepositoryPort {
   private commitCounter = 1;
   private shelfCounter = 3;
   private activeOperation: ActiveGitOperation | null = null;
+  private conflictedFiles = new Map<string, ConflictFileDetails>();
+  private preConflictWorkingTree: FileChange[] | null = null;
+  private pendingMergeSource: string | null = null;
 
   async isValidRepository(_repoPath: string): Promise<Result<boolean, AppError>> {
     return ok(true);
@@ -378,6 +385,43 @@ export class DemoRepositoryAdapter implements GitRepositoryPort {
       return err(validationError(`Branch not found: ${input.sourceBranch}`));
     }
 
+    if (
+      this.repoInfo.currentBranch === 'feature/dag-renderer' &&
+      input.sourceBranch === 'fix/diff-unicode'
+    ) {
+      this.preConflictWorkingTree = this.workingTreeChanges.map((f) => ({ ...f }));
+      this.activeOperation = 'merge';
+      this.pendingMergeSource = input.sourceBranch;
+      this.conflictedFiles.clear();
+      const conflictPaths: string[] = [];
+      for (const cf of DEMO_CONFLICT_FILES) {
+        this.conflictedFiles.set(cf.filePath, cf);
+        conflictPaths.push(cf.filePath);
+        const existingIdx = this.workingTreeChanges.findIndex((f) => f.path === cf.filePath);
+        const conflictedChange: FileChange = {
+          path: cf.filePath,
+          oldPath: null,
+          status: 'conflicted',
+          staged: false,
+          unstaged: true,
+          insertions: null,
+          deletions: null,
+        };
+        if (existingIdx >= 0) {
+          this.workingTreeChanges[existingIdx] = conflictedChange;
+        } else {
+          this.workingTreeChanges = [conflictedChange, ...this.workingTreeChanges];
+        }
+      }
+      this.repoInfo = { ...this.repoInfo, activeOperation: 'merge' };
+      return err(
+        conflictError(
+          'merge paused due to merge conflicts',
+          `Conflicted files: ${conflictPaths.join(', ')}`,
+        ),
+      );
+    }
+
     const headReachable = this.collectReachableHashes('HEAD');
     if (headReachable?.has(sourceCommit.hash)) {
       return ok({ summary: `Already up to date with ${input.sourceBranch}` });
@@ -481,7 +525,94 @@ export class DemoRepositoryAdapter implements GitRepositoryPort {
     operation: ActiveGitOperation,
   ): Promise<Result<BranchOperationOutcome, AppError>> {
     this.activeOperation = null;
+    this.conflictedFiles.clear();
+    this.pendingMergeSource = null;
+    if (this.preConflictWorkingTree !== null) {
+      this.workingTreeChanges = this.preConflictWorkingTree;
+      this.preConflictWorkingTree = null;
+    }
+    this.repoInfo = { ...this.repoInfo, activeOperation: null };
     return ok({ summary: `Aborted ${operation}` });
+  }
+
+  async continueOperation(
+    _repoPath: string,
+    operation: ActiveGitOperation,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    if (!this.activeOperation) {
+      return err(validationError(`No ${operation} operation in progress`));
+    }
+    if (this.conflictedFiles.size > 0) {
+      const remaining = Array.from(this.conflictedFiles.keys());
+      return err(
+        conflictError(
+          `Cannot continue ${operation}: unresolved conflicts remain`,
+          `Conflicted files: ${remaining.join(', ')}`,
+        ),
+      );
+    }
+
+    const headCommit = this.findCommitByHashOrPrefix(this.repoInfo.headCommitHash ?? '');
+    const sourceBranch = this.pendingMergeSource ?? 'fix/diff-unicode';
+    const sourceCommit = this.resolveRefToCommit(sourceBranch);
+    const newHash = this.nextDemoHash();
+    const parents =
+      operation === 'merge' && headCommit && sourceCommit
+        ? [headCommit.hash, sourceCommit.hash]
+        : headCommit
+          ? [headCommit.hash]
+          : [];
+    const targetName = this.repoInfo.currentBranch ?? 'HEAD';
+    const newCommit: Commit = {
+      hash: newHash,
+      shortHash: newHash.slice(0, 7),
+      parentHashes: parents,
+      authorName: 'You (Demo User)',
+      authorEmail: 'you@gitanvil.dev',
+      authoredAt: new Date().toISOString(),
+      subject:
+        operation === 'merge'
+          ? `Merge branch '${sourceBranch}' into ${targetName}`
+          : `Complete ${operation} on ${targetName}`,
+      body: '',
+      refs: [],
+    };
+    this.commits = [newCommit, ...this.commits];
+    this.activeOperation = null;
+    this.pendingMergeSource = null;
+    this.preConflictWorkingTree = null;
+    this.workingTreeChanges = this.workingTreeChanges.filter((f) => !f.staged);
+    this.moveHeadPointer(newHash, this.repoInfo.currentBranch, this.repoInfo.isDetachedHead);
+    return ok({ summary: `Continued ${operation}` });
+  }
+
+  async getConflictDetails(
+    _repoPath: string,
+    filePath: string,
+  ): Promise<Result<ConflictFileDetails, AppError>> {
+    const details = this.conflictedFiles.get(filePath);
+    if (!details) {
+      return err(validationError(`File is not in a conflicted state: ${filePath}`));
+    }
+    return ok(details);
+  }
+
+  async resolveConflict(
+    _repoPath: string,
+    input: ResolveConflictInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    if (!this.conflictedFiles.has(input.filePath)) {
+      return err(validationError(`File is not in a conflicted state: ${input.filePath}`));
+    }
+    this.conflictedFiles.delete(input.filePath);
+    if (input.resolutionMode === 'delete') {
+      this.workingTreeChanges = this.workingTreeChanges.filter((f) => f.path !== input.filePath);
+      return ok({ summary: `Resolved conflict by deleting ${input.filePath}` });
+    }
+    this.workingTreeChanges = this.workingTreeChanges.map((f) =>
+      f.path === input.filePath ? { ...f, status: 'modified', staged: true, unstaged: false } : f,
+    );
+    return ok({ summary: `Marked ${input.filePath} as resolved` });
   }
 
   async fetch(

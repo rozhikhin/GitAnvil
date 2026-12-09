@@ -194,4 +194,49 @@ describe('CommitPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Shelve Checked' }));
     expect(onShelveFiles).toHaveBeenCalledWith(['src/a.ts', 'src/b.tsx']);
   });
+
+  it('renders Resolve... button for conflicted files and invokes onResolveConflict', async () => {
+    const user = userEvent.setup();
+    const onResolveConflict = vi.fn();
+    const conflictedLists: ChangelistDto[] = [
+      {
+        id: 'default',
+        name: 'Default Changelist',
+        isDefault: true,
+        isActive: true,
+        comment: '',
+        files: [
+          {
+            path: 'src/conflict.ts',
+            oldPath: null,
+            status: 'conflicted',
+            staged: false,
+            unstaged: true,
+            insertions: null,
+            deletions: null,
+          },
+        ],
+      },
+    ];
+
+    render(
+      <CommitPanel
+        changelists={conflictedLists}
+        selectedDiffFile="src/conflict.ts"
+        activeDiff={null}
+        diffViewMode="side-by-side"
+        loading={false}
+        onSelectFile={vi.fn()}
+        onDiffModeChange={vi.fn()}
+        onResolveConflict={onResolveConflict}
+        onCreateChangelist={vi.fn().mockResolvedValue(true)}
+        onMoveFile={vi.fn().mockResolvedValue(undefined)}
+        onSetActiveChangelist={vi.fn().mockResolvedValue(undefined)}
+        onCommit={vi.fn().mockResolvedValue(true)}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Resolve...' }));
+    expect(onResolveConflict).toHaveBeenCalledWith('src/conflict.ts');
+  });
 });

@@ -36,6 +36,7 @@ interface CommandPaletteProps {
   currentBranch?: string | null;
   selectedCommitHash?: string | null;
   activeOperation?: ActiveGitOperationDto | null;
+  conflictedCount?: number;
   onClose: () => void;
   onSwitchTool: (tool: ActiveToolTab) => void;
   onToggleBranches: () => void;
@@ -48,6 +49,8 @@ interface CommandPaletteProps {
   onMergeBranch?: (branch: BranchDto) => void;
   onRebaseBranch?: (branch: BranchDto) => void;
   onCherryPickCommit?: (commitHash: string) => void;
+  onOpenConflictResolver?: () => void;
+  onContinueOperation?: (operation: ActiveGitOperationDto) => void;
   onAbortOperation?: (operation: ActiveGitOperationDto) => void;
   onFetch?: () => void;
   onPull?: () => void;
@@ -62,6 +65,7 @@ export function CommandPalette({
   currentBranch,
   selectedCommitHash,
   activeOperation,
+  conflictedCount = 0,
   onClose,
   onSwitchTool,
   onToggleBranches,
@@ -74,6 +78,8 @@ export function CommandPalette({
   onMergeBranch,
   onRebaseBranch,
   onCherryPickCommit,
+  onOpenConflictResolver,
+  onContinueOperation,
   onAbortOperation,
   onFetch,
   onPull,
@@ -210,6 +216,26 @@ export function CommandPalette({
             },
           ]
         : []),
+      ...(conflictedCount > 0 && onOpenConflictResolver
+        ? [
+            {
+              id: 'git-resolve-conflicts',
+              label: `Git: Resolve Merge Conflicts (${conflictedCount})...`,
+              icon: <GitMerge size={14} />,
+              run: onOpenConflictResolver,
+            },
+          ]
+        : []),
+      ...(activeOperation && onContinueOperation
+        ? [
+            {
+              id: 'git-continue-op',
+              label: `Git: Continue ${activeOperation}`,
+              icon: <GitPullRequest size={14} />,
+              run: () => onContinueOperation(activeOperation),
+            },
+          ]
+        : []),
       ...(activeOperation && onAbortOperation
         ? [
             {
@@ -254,12 +280,15 @@ export function CommandPalette({
     [
       activeOperation,
       branches,
+      conflictedCount,
       currentBranch,
       onAbortOperation,
       onCheckoutBranch,
       onCherryPickCommit,
+      onContinueOperation,
       onFetch,
       onMergeBranch,
+      onOpenConflictResolver,
       onOpenLocalRepo,
       onOpenNewBranch,
       onPull,

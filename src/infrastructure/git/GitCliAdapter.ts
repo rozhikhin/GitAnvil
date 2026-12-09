@@ -1,8 +1,18 @@
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, resolve, sep } from 'node:path';
 import type { Branch } from '@core/branches/domain/entities/Branch';
 import type { ShelfEntry } from '@core/branches/domain/entities/ShelfEntry';
 import type { Tag } from '@core/branches/domain/entities/Tag';
+import type {
+  ConflictFileDetails,
+  ConflictKind,
+  ConflictSegment,
+} from '@core/changes/domain/entities/ConflictFile';
+import {
+  detectLineEnding,
+  parseConflictMarkers,
+  restoreLineEndings,
+} from '@core/changes/domain/services/ConflictParserService';
 import {
   buildSideBySideRows,
   type DiffLine,
@@ -34,6 +44,7 @@ import type {
   RebaseBranchInput,
   RemoteProgressCallback,
   RemoteSyncOperation,
+  ResolveConflictInput,
 } from '@core/repository/domain/ports/GitRepositoryPort';
 import { RepoPath } from '@core/repository/domain/value-objects/RepoPath';
 import {
@@ -464,6 +475,184 @@ export class GitCliAdapter implements GitRepositoryPort {
     return ok({ summary: `Aborted ${operation}` });
   }
 
+  async continueOperation(
+    repoPath: string,
+    operation: ActiveGitOperation,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const res = await this.runner.run([operation, '--continue'], { cwd: repoPath });
+    if (isErr(res)) return err(classifyGitError(`continue ${operation}`, res.error));
+    return ok({ summary: `Continued ${operation}` });
+  }
+
+  async getConflictDetails(
+    repoPath: string,
+    filePath: string,
+  ): Promise<Result<ConflictFileDetails, AppError>> {
+    const containedPath = this.resolveContainedFilePath(repoPath, filePath);
+    if (isErr(containedPath)) return containedPath;
+
+    const stages = await this.readUnmergedStages(repoPath, filePath);
+    if (isErr(stages)) return stages;
+
+    if (stages.value.size === 0) {
+      return err(validationError(`File is not in a conflicted state: ${filePath}`));
+    }
+
+    const posixPath = filePath.replace(/\\/g, '/');
+    const [baseBuf, oursBuf, theirsBuf, workingBuf, activeOperation] = await Promise.all([
+      stages.value.has(1) ? this.readStageBlob(repoPath, 1, posixPath) : Promise.resolve(null),
+      stages.value.has(2) ? this.readStageBlob(repoPath, 2, posixPath) : Promise.resolve(null),
+      stages.value.has(3) ? this.readStageBlob(repoPath, 3, posixPath) : Promise.resolve(null),
+      this.readOptionalFileBuffer(containedPath.value),
+      this.detectActiveOperation(repoPath),
+    ]);
+
+    const has2 = stages.value.has(2);
+    const has3 = stages.value.has(3);
+    const defaultOursLabel =
+      activeOperation === 'rebase' ? 'Yours (Upstream / Onto)' : 'Yours (Current / HEAD)';
+    const defaultTheirsLabel =
+      activeOperation === 'rebase' ? 'Theirs (Replayed Commit)' : 'Theirs (Incoming)';
+
+    const isBinary = [baseBuf, oursBuf, theirsBuf, workingBuf].some(
+      (buf) => buf !== null && this.isBinaryBuffer(buf),
+    );
+    if (isBinary) {
+      return ok({
+        filePath,
+        kind: 'binary',
+        isBinary: true,
+        eol: '\n',
+        baseContent: null,
+        oursContent: null,
+        theirsContent: null,
+        workingContent: null,
+        oursLabel: defaultOursLabel,
+        theirsLabel: defaultTheirsLabel,
+        segments: [],
+      });
+    }
+
+    let kind: ConflictKind = 'content';
+    if (!has2 && has3) kind = 'deleted-by-us';
+    else if (has2 && !has3) kind = 'deleted-by-them';
+    else if (!has2 && !has3) kind = 'both-deleted';
+
+    const baseContent = baseBuf !== null ? baseBuf.toString('utf8') : null;
+    const oursContent = oursBuf !== null ? oursBuf.toString('utf8') : null;
+    const theirsContent = theirsBuf !== null ? theirsBuf.toString('utf8') : null;
+    const workingContent = workingBuf !== null ? workingBuf.toString('utf8') : null;
+
+    const eolSource = workingContent ?? oursContent ?? theirsContent ?? baseContent ?? '';
+    const eol = detectLineEnding(eolSource);
+
+    let oursLabel = defaultOursLabel;
+    let theirsLabel = defaultTheirsLabel;
+    let segments: ConflictSegment[] = [];
+
+    if (workingContent !== null) {
+      const parsed = parseConflictMarkers(workingContent);
+      if (parsed.oursLabel) oursLabel = parsed.oursLabel;
+      if (parsed.theirsLabel) theirsLabel = parsed.theirsLabel;
+      segments = parsed.segments;
+    }
+
+    const hasConflictSegments = segments.some((s) => s.kind === 'conflict');
+    if (
+      !hasConflictSegments &&
+      (kind !== 'content' || oursContent !== null || theirsContent !== null)
+    ) {
+      if (kind !== 'content') {
+        segments = [
+          {
+            kind: 'conflict',
+            id: 0,
+            oursLabel,
+            theirsLabel,
+            baseLines: baseContent !== null ? baseContent.replace(/\r\n/g, '\n').split('\n') : null,
+            oursLines: oursContent !== null ? oursContent.replace(/\r\n/g, '\n').split('\n') : [],
+            theirsLines:
+              theirsContent !== null ? theirsContent.replace(/\r\n/g, '\n').split('\n') : [],
+          },
+        ];
+      }
+    }
+
+    return ok({
+      filePath,
+      kind,
+      isBinary: false,
+      eol,
+      baseContent,
+      oursContent,
+      theirsContent,
+      workingContent,
+      oursLabel,
+      theirsLabel,
+      segments,
+    });
+  }
+
+  async resolveConflict(
+    repoPath: string,
+    input: ResolveConflictInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const containedPath = this.resolveContainedFilePath(repoPath, input.filePath);
+    if (isErr(containedPath)) return containedPath;
+
+    if (input.resolutionMode === 'delete') {
+      const rmRes = await this.runner.run(['rm', '-f', '--', input.filePath], { cwd: repoPath });
+      if (isErr(rmRes)) {
+        return err(classifyGitError('resolve conflict (delete)', rmRes.error));
+      }
+      return ok({ summary: `Resolved conflict by deleting ${input.filePath}` });
+    }
+
+    if (input.resolutionMode === 'ours' || input.resolutionMode === 'theirs') {
+      const stages = await this.readUnmergedStages(repoPath, input.filePath);
+      if (isErr(stages)) return stages;
+
+      const targetStage = input.resolutionMode === 'ours' ? 2 : 3;
+      if (!stages.value.has(targetStage)) {
+        const rmRes = await this.runner.run(['rm', '-f', '--', input.filePath], { cwd: repoPath });
+        if (isErr(rmRes)) {
+          return err(classifyGitError(`resolve conflict (${input.resolutionMode})`, rmRes.error));
+        }
+        return ok({
+          summary: `Resolved ${input.filePath} using ${input.resolutionMode} (deleted)`,
+        });
+      }
+
+      const checkoutRes = await this.runner.run(
+        ['checkout', `--${input.resolutionMode}`, '--', input.filePath],
+        { cwd: repoPath },
+      );
+      if (isErr(checkoutRes)) {
+        return err(
+          classifyGitError(`resolve conflict (${input.resolutionMode})`, checkoutRes.error),
+        );
+      }
+
+      const addRes = await this.runner.run(['add', '--', input.filePath], { cwd: repoPath });
+      if (isErr(addRes)) {
+        return err(classifyGitError('stage resolved file', addRes.error));
+      }
+      return ok({ summary: `Resolved ${input.filePath} using ${input.resolutionMode}` });
+    }
+
+    const existingBuf = await this.readOptionalFileBuffer(containedPath.value);
+    const eol =
+      existingBuf !== null ? detectLineEnding(existingBuf.toString('utf8')) : (input.eol ?? '\n');
+    const contentToWrite = restoreLineEndings(input.resolvedContent ?? '', eol);
+    await writeFile(containedPath.value, contentToWrite, 'utf8');
+
+    const addRes = await this.runner.run(['add', '--', input.filePath], { cwd: repoPath });
+    if (isErr(addRes)) {
+      return err(classifyGitError('stage resolved file', addRes.error));
+    }
+    return ok({ summary: `Marked ${input.filePath} as resolved` });
+  }
+
   async fetch(
     repoPath: string,
     input: FetchInput,
@@ -780,6 +969,52 @@ export class GitCliAdapter implements GitRepositoryPort {
     }
 
     return files;
+  }
+
+  private async readUnmergedStages(
+    repoPath: string,
+    filePath: string,
+  ): Promise<Result<Set<number>, AppError>> {
+    const res = await this.runner.run(['ls-files', '-u', '-z', '--', filePath], { cwd: repoPath });
+    if (isErr(res)) return res;
+
+    const stages = new Set<number>();
+    const entries = res.value.stdout.split('\0').filter((e) => e.length > 0);
+    for (const entry of entries) {
+      const tabIdx = entry.indexOf('\t');
+      const meta = tabIdx >= 0 ? entry.slice(0, tabIdx) : entry;
+      const parts = meta.trim().split(/\s+/);
+      const stageNum = Number(parts[2]);
+      if (stageNum === 1 || stageNum === 2 || stageNum === 3) {
+        stages.add(stageNum);
+      }
+    }
+    return ok(stages);
+  }
+
+  private async readStageBlob(
+    repoPath: string,
+    stage: 1 | 2 | 3,
+    posixPath: string,
+  ): Promise<Buffer | null> {
+    const res = await this.runner.runBuffer(['show', `:${stage}:${posixPath}`], { cwd: repoPath });
+    return isErr(res) ? null : res.value;
+  }
+
+  private async readOptionalFileBuffer(absFilePath: string): Promise<Buffer | null> {
+    try {
+      return await readFile(absFilePath);
+    } catch {
+      return null;
+    }
+  }
+
+  private isBinaryBuffer(buffer: Buffer): boolean {
+    const sampleLen = Math.min(buffer.length, 8192);
+    for (let i = 0; i < sampleLen; i++) {
+      if (buffer[i] === 0) return true;
+    }
+    return false;
   }
 
   private resolveContainedFilePath(repoPath: string, filePath: string): Result<string, AppError> {

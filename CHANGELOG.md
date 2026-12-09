@@ -2,6 +2,14 @@
 
 All notable changes to **GitAnvil** are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [Unreleased] — Phase 3 (Advanced Git Workflows)
+
+### Added (`008-merge-conflict-resolver`)
+
+- **Shared IPC & Pure DDD Core**: Added `git:conflict:getDetails`, `git:conflict:resolve`, and `git:continueOperation` IPC contracts and Zod schemas, `ConflictParserService` (2-way & `diff3` marker parsing, CRLF/LF preservation, block synthesis, unresolved marker guard), `GetConflictDetailsUseCase`, `ResolveConflictUseCase`, and `IntegrateBranchUseCase.continueOperation`.
+- **Git CLI & Demo**: Added `GitCliRunner.runBuffer` for safe NUL-byte binary stage inspection (`:1:`/`:2:`/`:3:`), `getConflictDetails`, `resolveConflict` (`content` with EOL preservation + `git add`, `ours`/`theirs`, `delete` via `git rm -f`), and `continueOperation` (`merge`/`rebase`/`cherry-pick`) across `GitCliAdapter` and `DemoRepositoryAdapter`.
+- **Workbench UI**: Added `MergeConflictResolverModal` (`Yours / Result / Theirs`, collapsible `:1:` Base, block-level `Accept Yours` / `Accept Theirs` / `Accept Both`, bulk `Accept All`, manual result editor, and `binary` / `modify/delete` modes) plus `Resolve Conflicts`, `Resolve...`, and `Continue` controls in `App`, `CommitPanel`, and `CommandPalette`.
+
 ## [0.2.0] - 2026-12-09 — Phase 2 (Core Git Operations)
 
 ### Added (`007-interactive-shelf-and-hunks`)
