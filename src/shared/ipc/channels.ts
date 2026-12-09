@@ -7,6 +7,8 @@ export const IPC_CHANNELS = {
   GIT_GET_SNAPSHOT: 'git:getSnapshot',
   GIT_GET_COMMIT_DETAILS: 'git:getCommitDetails',
   GIT_GET_FILE_DIFF: 'git:getFileDiff',
+  GIT_GET_FILE_HISTORY: 'git:getFileHistory',
+  GIT_GET_FILE_BLAME: 'git:getFileBlame',
   GIT_COMMIT: 'git:commit',
   GIT_CHECKOUT: 'git:checkout',
   GIT_BRANCH_CREATE: 'git:branch:create',

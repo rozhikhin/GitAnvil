@@ -10,6 +10,11 @@ import type { ConflictFileDetails } from '@core/changes/domain/entities/Conflict
 import type { FileChange } from '@core/changes/domain/entities/FileChange';
 import type { FileDiff } from '@core/changes/domain/entities/FileDiff';
 import type { Commit, CommitDetails, CommitFilter } from '@core/history/domain/entities/Commit';
+import type { BlameLine, FileBlameResult } from '@core/history/domain/entities/FileBlame';
+import type {
+  FileHistoryEntry,
+  FileHistoryResult,
+} from '@core/history/domain/entities/FileHistory';
 import type {
   ActiveGitOperation,
   RepositoryInfo,
@@ -206,6 +211,65 @@ export class DemoRepositoryAdapter implements GitRepositoryPort {
       });
     }
     return ok(parseGitDiff(filePath, rawDiff, matchingChange?.status ?? 'modified'));
+  }
+
+  async getFileHistory(
+    _repoPath: string,
+    filePath: string,
+    limit = 100,
+  ): Promise<Result<FileHistoryResult, AppError>> {
+    const slice = this.commits.slice(0, Math.min(limit, 6));
+    const entries: FileHistoryEntry[] = slice.map((commit, idx) => ({
+      commit,
+      pathAtCommit: filePath,
+      previousPath: null,
+      status: idx === slice.length - 1 ? 'added' : 'modified',
+    }));
+    return ok({ filePath, entries });
+  }
+
+  async getFileBlame(
+    _repoPath: string,
+    filePath: string,
+    commitHash?: string,
+  ): Promise<Result<FileBlameResult, AppError>> {
+    const c1 = this.commits[0];
+    const c2 = this.commits[1] ?? c1;
+    const c3 = this.commits[2] ?? c2;
+    const sampleSource = [
+      `// File: ${filePath}`,
+      `import { createAppContainer } from '@main/container';`,
+      '',
+      'export function inspectRevision(hash: string): string {',
+      '  const short = hash.slice(0, 7);',
+      '  return `Revision ${short}`;',
+      '}',
+      '',
+      'export const DEMO_BLAME_READY = true;',
+    ];
+
+    const lines: BlameLine[] = sampleSource.map((content, idx) => {
+      const commit = idx < 3 ? c3 : idx < 7 ? c2 : c1;
+      const hash = commit?.hash ?? 'f9a1c2d3e4b5061728394a5b6c7d8e9f01234567';
+      return {
+        lineNumber: idx + 1,
+        originalLineNumber: idx + 1,
+        commitHash: hash,
+        shortHash: hash.slice(0, 7),
+        authorName: commit?.authorName ?? 'Alex Mercer',
+        authorEmail: commit?.authorEmail ?? 'alex@gitanvil.dev',
+        authoredAt: commit?.authoredAt ?? '2026-12-09T12:00:00Z',
+        summary: commit?.subject ?? 'feat: demo commit',
+        content,
+        isUncommitted: false,
+      };
+    });
+
+    return ok({
+      filePath,
+      commitHash: commitHash ?? null,
+      lines,
+    });
   }
 
   async getShelfEntries(_repoPath: string): Promise<Result<ShelfEntry[], AppError>> {

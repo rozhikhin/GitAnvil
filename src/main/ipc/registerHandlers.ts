@@ -19,7 +19,9 @@ import {
   FetchRequestSchema,
   GetCommitDetailsRequestSchema,
   GetConflictDetailsRequestSchema,
+  GetFileBlameRequestSchema,
   GetFileDiffRequestSchema,
+  GetFileHistoryRequestSchema,
   GetInteractiveRebasePlanRequestSchema,
   GetSnapshotRequestSchema,
   MergeBranchRequestSchema,
@@ -119,6 +121,26 @@ export function registerIpcHandlers(
 
   ipcMain.handle(IPC_CHANNELS.GIT_GET_FILE_DIFF, (_event, rawInput) =>
     withValidatedInput(GetFileDiffRequestSchema, rawInput, (input) => container.getFileDiff(input)),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.GIT_GET_FILE_HISTORY, (_event, rawInput) =>
+    withValidatedInput(GetFileHistoryRequestSchema, rawInput, ({ repoPath, filePath, limit }) =>
+      container.getFileHistory({
+        repoPath,
+        filePath,
+        ...(limit !== undefined ? { limit } : {}),
+      }),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.GIT_GET_FILE_BLAME, (_event, rawInput) =>
+    withValidatedInput(GetFileBlameRequestSchema, rawInput, ({ repoPath, filePath, commitHash }) =>
+      container.getFileBlame({
+        repoPath,
+        filePath,
+        ...(commitHash !== undefined ? { commitHash } : {}),
+      }),
+    ),
   );
 
   ipcMain.handle(IPC_CHANNELS.GIT_COMMIT, (_event, rawInput) =>

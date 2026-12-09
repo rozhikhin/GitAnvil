@@ -46,6 +46,8 @@ function createMocks() {
     getCommitDetails: vi.fn(),
     getWorkingTreeChanges: vi.fn(),
     getFileDiff: vi.fn().mockResolvedValue(ok(createSampleDiff())),
+    getFileHistory: vi.fn(),
+    getFileBlame: vi.fn(),
     getShelfEntries: vi.fn(),
     commitChanges: vi.fn(),
     checkout: vi.fn(),

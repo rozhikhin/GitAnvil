@@ -21,10 +21,14 @@ import type {
   DropShelfRequestDto,
   ExecuteInteractiveRebaseRequestDto,
   FetchRequestDto,
+  FileBlameResultDto,
   FileDiffDto,
+  FileHistoryResultDto,
   GetCommitDetailsRequestDto,
   GetConflictDetailsRequestDto,
+  GetFileBlameRequestDto,
   GetFileDiffRequestDto,
+  GetFileHistoryRequestDto,
   GetInteractiveRebasePlanRequestDto,
   GetSnapshotRequestDto,
   InitialWorkspaceStateDto,
@@ -53,6 +57,8 @@ export interface GitAnvilApi {
   getSnapshot(req: GetSnapshotRequestDto): Promise<Result<WorkspaceSnapshotDto, AppError>>;
   getCommitDetails(req: GetCommitDetailsRequestDto): Promise<Result<CommitDetailsDto, AppError>>;
   getFileDiff(req: GetFileDiffRequestDto): Promise<Result<FileDiffDto, AppError>>;
+  getFileHistory(req: GetFileHistoryRequestDto): Promise<Result<FileHistoryResultDto, AppError>>;
+  getFileBlame(req: GetFileBlameRequestDto): Promise<Result<FileBlameResultDto, AppError>>;
   commit(req: CommitRequestDto): Promise<Result<CommitResultDto, AppError>>;
   checkout(req: CheckoutRequestDto): Promise<Result<BranchOperationResultDto, AppError>>;
   createBranch(req: CreateBranchRequestDto): Promise<Result<BranchOperationResultDto, AppError>>;

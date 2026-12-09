@@ -39,6 +39,8 @@ interface GitLogViewProps {
   onCreateBranchFromCommit?: (commitHash: string) => void;
   onCherryPickCommit?: (commitHash: string) => void;
   onInteractiveRebaseFromCommit?: (commitHash: string) => void;
+  onOpenFileHistory?: (filePath: string) => void;
+  onOpenFileBlame?: (filePath: string, commitHash?: string) => void;
 }
 
 const ROW_HEIGHT = 28;
@@ -69,6 +71,8 @@ export function GitLogView({
   onCreateBranchFromCommit,
   onCherryPickCommit,
   onInteractiveRebaseFromCommit,
+  onOpenFileHistory,
+  onOpenFileBlame,
 }: GitLogViewProps) {
   const [queryInput, setQueryInput] = useState(filter.query ?? '');
   const [authorInput, setAuthorInput] = useState(filter.author ?? '');
@@ -412,6 +416,8 @@ export function GitLogView({
             onCreateBranchFromCommit={onCreateBranchFromCommit}
             onCherryPickCommit={onCherryPickCommit}
             onInteractiveRebaseFromCommit={onInteractiveRebaseFromCommit}
+            {...(onOpenFileHistory ? { onOpenFileHistory } : {})}
+            {...(onOpenFileBlame ? { onOpenFileBlame } : {})}
           />
         </div>
 
@@ -426,7 +432,18 @@ export function GitLogView({
         />
 
         <div className="min-h-0 flex-1 overflow-hidden">
-          <DiffViewer diff={activeDiff} mode={diffViewMode} onModeChange={onDiffModeChange} />
+          <DiffViewer
+            diff={activeDiff}
+            mode={diffViewMode}
+            onModeChange={onDiffModeChange}
+            {...(onOpenFileHistory ? { onOpenFileHistory } : {})}
+            {...(onOpenFileBlame
+              ? {
+                  onOpenFileBlame: (path) =>
+                    onOpenFileBlame(path, commitDetails?.commit.hash ?? undefined),
+                }
+              : {})}
+          />
         </div>
       </aside>
 

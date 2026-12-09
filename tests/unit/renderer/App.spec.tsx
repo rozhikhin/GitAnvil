@@ -149,6 +149,39 @@ function installMockBridge(): GitAnvilApi & {
         deletions: 1,
       }),
     ),
+    getFileHistory: vi.fn().mockImplementation(async ({ filePath }) =>
+      ok({
+        filePath,
+        entries: [
+          {
+            commit: sampleSnapshot.commitGraph[0]!.commit,
+            pathAtCommit: filePath,
+            previousPath: null,
+            status: 'modified',
+          },
+        ],
+      }),
+    ),
+    getFileBlame: vi.fn().mockImplementation(async ({ filePath }) =>
+      ok({
+        filePath,
+        commitHash: null,
+        lines: [
+          {
+            lineNumber: 1,
+            originalLineNumber: 1,
+            commitHash: 'aaaa1111',
+            shortHash: 'aaaa111',
+            authorName: 'Alex Mercer',
+            authorEmail: 'alex@gitanvil.dev',
+            authoredAt: '2026-12-09T12:00:00Z',
+            summary: 'feat: initial seeded commit',
+            content: 'export const CommitFile = true;',
+            isUncommitted: false,
+          },
+        ],
+      }),
+    ),
     commit: vi.fn(),
     checkout: vi
       .fn()
@@ -271,6 +304,15 @@ describe('App Workbench', () => {
       rebaseModalOpen: false,
       rebasePlan: null,
       rebaseLoading: false,
+      fileInspectorModalOpen: false,
+      fileInspectorTab: 'history',
+      fileInspectorPath: null,
+      fileInspectorCommitHash: null,
+      fileHistory: null,
+      fileHistorySelectedHash: null,
+      fileHistoryDiff: null,
+      fileBlame: null,
+      fileInspectorLoading: false,
       error: null,
       errorCode: null,
       activeTool: 'log',
@@ -560,6 +602,37 @@ describe('App Workbench', () => {
     await user.click(screen.getByRole('button', { name: 'Interactive rebase from commit' }));
     await waitFor(() => {
       expect(screen.getByRole('dialog', { name: 'Interactive Rebase' })).toBeInTheDocument();
+    });
+  });
+
+  it('opens FileHistoryBlameModal from CommitDetailsPane and jumps to commit from Blame', async () => {
+    const user = userEvent.setup();
+    installMockBridge();
+    render(<App />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: 'History for src/CommitFile.ts' }),
+      ).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'History for src/CommitFile.ts' }));
+    await waitFor(() => {
+      expect(screen.getByRole('dialog', { name: 'File History and Annotate' })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('tab', { name: 'Annotate (Blame)' }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: 'Jump to commit aaaa111 (line 1)' }),
+      ).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Jump to commit aaaa111 (line 1)' }));
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('dialog', { name: 'File History and Annotate' }),
+      ).not.toBeInTheDocument();
     });
   });
 });

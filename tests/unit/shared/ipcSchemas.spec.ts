@@ -21,9 +21,13 @@ import {
   DropShelfRequestSchema,
   ExecuteInteractiveRebaseRequestSchema,
   FetchRequestSchema,
+  FileBlameResultSchema,
+  FileHistoryResultSchema,
   GetCommitDetailsRequestSchema,
   GetConflictDetailsRequestSchema,
+  GetFileBlameRequestSchema,
   GetFileDiffRequestSchema,
+  GetFileHistoryRequestSchema,
   GetInteractiveRebasePlanRequestSchema,
   GetSnapshotRequestSchema,
   HunkActionSchema,
@@ -531,6 +535,77 @@ describe('IPC Channels & Zod Schemas', () => {
         entries: [
           { hash: 'bbbb2222', subject: 'feat: one', action: 'reword', newMessage: 'feat: clean' },
           { hash: 'cccc3333', subject: 'fix: two', action: 'fixup' },
+        ],
+      }).success,
+    ).toBe(true);
+  });
+
+  it('validates file history and git blame schemas', () => {
+    expect(
+      GetFileHistoryRequestSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+        filePath: 'src/App.tsx',
+        limit: 50,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      GetFileHistoryRequestSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+        filePath: 'src/App.tsx',
+        limit: 999,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      GetFileBlameRequestSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+        filePath: 'src/App.tsx',
+        commitHash: 'aaaa1111',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      FileHistoryResultSchema.safeParse({
+        filePath: 'src/renamed.ts',
+        entries: [
+          {
+            commit: {
+              hash: 'aaaa1111',
+              shortHash: 'aaaa111',
+              parentHashes: [],
+              authorName: 'Tester',
+              authorEmail: 'tester@gitanvil.dev',
+              authoredAt: '2026-12-09T10:00:00Z',
+              subject: 'refactor: rename',
+              body: '',
+              refs: [],
+            },
+            pathAtCommit: 'src/renamed.ts',
+            previousPath: 'src/old.ts',
+            status: 'renamed',
+          },
+        ],
+      }).success,
+    ).toBe(true);
+
+    expect(
+      FileBlameResultSchema.safeParse({
+        filePath: 'src/App.tsx',
+        commitHash: null,
+        lines: [
+          {
+            lineNumber: 1,
+            originalLineNumber: 1,
+            commitHash: 'aaaa1111',
+            shortHash: 'aaaa111',
+            authorName: 'Tester',
+            authorEmail: 'tester@gitanvil.dev',
+            authoredAt: '2026-12-09T10:00:00Z',
+            summary: 'feat: init',
+            content: 'export const x = 1;',
+            isUncommitted: false,
+          },
         ],
       }).success,
     ).toBe(true);

@@ -35,6 +35,7 @@ interface CommandPaletteProps {
   branches?: BranchDto[];
   currentBranch?: string | null;
   selectedCommitHash?: string | null;
+  inspectedFilePath?: string | null;
   activeOperation?: ActiveGitOperationDto | null;
   conflictedCount?: number;
   onClose: () => void;
@@ -50,6 +51,8 @@ interface CommandPaletteProps {
   onRebaseBranch?: (branch: BranchDto) => void;
   onCherryPickCommit?: (commitHash: string) => void;
   onOpenInteractiveRebase?: () => void;
+  onOpenFileHistory?: (filePath: string) => void;
+  onOpenFileBlame?: (filePath: string) => void;
   onOpenConflictResolver?: () => void;
   onContinueOperation?: (operation: ActiveGitOperationDto) => void;
   onSkipOperation?: (operation: ActiveGitOperationDto) => void;
@@ -66,6 +69,7 @@ export function CommandPalette({
   branches = [],
   currentBranch,
   selectedCommitHash,
+  inspectedFilePath,
   activeOperation,
   conflictedCount = 0,
   onClose,
@@ -81,6 +85,8 @@ export function CommandPalette({
   onRebaseBranch,
   onCherryPickCommit,
   onOpenInteractiveRebase,
+  onOpenFileHistory,
+  onOpenFileBlame,
   onOpenConflictResolver,
   onContinueOperation,
   onSkipOperation,
@@ -230,6 +236,26 @@ export function CommandPalette({
             },
           ]
         : []),
+      ...(inspectedFilePath && onOpenFileHistory
+        ? [
+            {
+              id: 'git-file-history',
+              label: `Git: File History (${inspectedFilePath})`,
+              icon: <History size={14} />,
+              run: () => onOpenFileHistory(inspectedFilePath),
+            },
+          ]
+        : []),
+      ...(inspectedFilePath && onOpenFileBlame
+        ? [
+            {
+              id: 'git-file-blame',
+              label: `Git: Annotate / Blame (${inspectedFilePath})`,
+              icon: <History size={14} />,
+              run: () => onOpenFileBlame(inspectedFilePath),
+            },
+          ]
+        : []),
       ...(conflictedCount > 0 && onOpenConflictResolver
         ? [
             {
@@ -308,6 +334,7 @@ export function CommandPalette({
       branches,
       conflictedCount,
       currentBranch,
+      inspectedFilePath,
       onAbortOperation,
       onCheckoutBranch,
       onCherryPickCommit,
@@ -315,6 +342,8 @@ export function CommandPalette({
       onFetch,
       onMergeBranch,
       onOpenConflictResolver,
+      onOpenFileBlame,
+      onOpenFileHistory,
       onOpenInteractiveRebase,
       onOpenLocalRepo,
       onOpenNewBranch,

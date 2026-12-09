@@ -60,6 +60,8 @@ function createPorts(workingFiles: FileChange[] = []): {
         deletions: 0,
       } satisfies FileDiff),
     ),
+    getFileHistory: vi.fn(),
+    getFileBlame: vi.fn(),
     getShelfEntries: vi.fn(),
     commitChanges: vi.fn(),
     checkout: vi.fn(),

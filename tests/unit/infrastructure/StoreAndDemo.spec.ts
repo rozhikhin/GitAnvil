@@ -392,4 +392,23 @@ describe('DemoRepositoryAdapter', () => {
       expect(isOk(infoAfterSkip) && infoAfterSkip.value.activeOperation).toBeNull();
     }
   });
+
+  it('supports getFileHistory and getFileBlame in Demo mode', async () => {
+    const adapter = new DemoRepositoryAdapter();
+    const target = 'src/core/history/domain/services/DagLayoutService.ts';
+
+    const historyRes = await adapter.getFileHistory('demo://gitanvil', target, 4);
+    expect(isOk(historyRes)).toBe(true);
+    if (isOk(historyRes)) {
+      expect(historyRes.value.entries).toHaveLength(4);
+      expect(historyRes.value.entries[3]?.status).toBe('added');
+    }
+
+    const blameRes = await adapter.getFileBlame('demo://gitanvil', target);
+    expect(isOk(blameRes)).toBe(true);
+    if (isOk(blameRes)) {
+      expect(blameRes.value.lines.length).toBeGreaterThanOrEqual(5);
+      expect(blameRes.value.lines[0]?.isUncommitted).toBe(false);
+    }
+  });
 });

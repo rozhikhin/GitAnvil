@@ -25,6 +25,8 @@ import {
 } from '@core/changes/domain/entities/FileDiff';
 import type { ChangeStatus, FileChange } from '@core/changes/domain/entities/FileChange';
 import type { Commit, CommitDetails, CommitFilter } from '@core/history/domain/entities/Commit';
+import type { FileBlameResult } from '@core/history/domain/entities/FileBlame';
+import type { FileHistoryResult } from '@core/history/domain/entities/FileHistory';
 import type {
   ActiveGitOperation,
   RepositoryInfo,
@@ -68,7 +70,9 @@ import {
   parseGitTags,
 } from './parsers/GitBranchParser';
 import { parseGitDiff } from './parsers/GitDiffParser';
+import { parseGitBlamePorcelain } from './parsers/GitBlameParser';
 import { classifyGitError } from './parsers/GitErrorClassifier';
+import { GIT_FILE_HISTORY_FORMAT, parseGitFileHistory } from './parsers/GitFileHistoryParser';
 import { GIT_LOG_FORMAT, parseGitLog } from './parsers/GitLogParser';
 import { parseGitProgressLine } from './parsers/GitProgressParser';
 import { parseGitStatus } from './parsers/GitStatusParser';
@@ -308,6 +312,62 @@ export class GitCliAdapter implements GitRepositoryPort {
         matching?.oldPath ?? null,
       ),
     );
+  }
+
+  async getFileHistory(
+    repoPath: string,
+    filePath: string,
+    limit = 100,
+  ): Promise<Result<FileHistoryResult, AppError>> {
+    const containedPath = this.resolveContainedFilePath(repoPath, filePath);
+    if (isErr(containedPath)) return containedPath;
+
+    const res = await this.runner.run(
+      [
+        'log',
+        '--follow',
+        `--max-count=${limit}`,
+        '--name-status',
+        `--format=${GIT_FILE_HISTORY_FORMAT}`,
+        '--',
+        filePath,
+      ],
+      { cwd: repoPath },
+    );
+    if (isErr(res)) {
+      return err(classifyGitError('file history', res.error));
+    }
+
+    return ok({
+      filePath,
+      entries: parseGitFileHistory(res.value.stdout, filePath),
+    });
+  }
+
+  async getFileBlame(
+    repoPath: string,
+    filePath: string,
+    commitHash?: string,
+  ): Promise<Result<FileBlameResult, AppError>> {
+    const containedPath = this.resolveContainedFilePath(repoPath, filePath);
+    if (isErr(containedPath)) return containedPath;
+
+    const args = ['blame', '--porcelain'];
+    if (commitHash) {
+      args.push(commitHash);
+    }
+    args.push('--', filePath);
+
+    const res = await this.runner.run(args, { cwd: repoPath });
+    if (isErr(res)) {
+      return err(classifyGitError('git blame', res.error));
+    }
+
+    return ok({
+      filePath,
+      commitHash: commitHash ?? null,
+      lines: parseGitBlamePorcelain(res.value.stdout),
+    });
   }
 
   async getShelfEntries(repoPath: string): Promise<Result<ShelfEntry[], AppError>> {

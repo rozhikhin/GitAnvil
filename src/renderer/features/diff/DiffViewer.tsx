@@ -5,6 +5,7 @@ import {
   ChevronUp,
   Columns2,
   FileCode2,
+  History,
   RotateCcw,
   Rows2,
   Undo2,
@@ -21,6 +22,8 @@ interface DiffViewerProps {
   onStageHunk?: (hunkIndex: number, selectedLineIndices?: number[]) => void;
   onUnstageHunk?: (hunkIndex: number, selectedLineIndices?: number[]) => void;
   onRevertHunk?: (hunkIndex: number, selectedLineIndices?: number[]) => void;
+  onOpenFileHistory?: (filePath: string) => void;
+  onOpenFileBlame?: (filePath: string) => void;
 }
 
 export function DiffViewer({
@@ -32,6 +35,8 @@ export function DiffViewer({
   onStageHunk,
   onUnstageHunk,
   onRevertHunk,
+  onOpenFileHistory,
+  onOpenFileBlame,
 }: DiffViewerProps) {
   const [activeHunkIndex, setActiveHunkIndex] = useState(0);
   const [selectedLinesByHunk, setSelectedLinesByHunk] = useState<Map<number, Set<number>>>(
@@ -124,6 +129,41 @@ export function DiffViewer({
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          {diff.status !== 'untracked' && (onOpenFileHistory || onOpenFileBlame) && (
+            <div className="flex items-center gap-1">
+              {onOpenFileHistory && (
+                <button
+                  type="button"
+                  aria-label="Open file history"
+                  onClick={() => onOpenFileHistory(diff.filePath)}
+                  className="flex items-center gap-1 rounded border px-2 py-1 text-[11px] hover:bg-[var(--bg-hover)]"
+                  style={{
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  <History size={11} />
+                  <span>History</span>
+                </button>
+              )}
+              {onOpenFileBlame && (
+                <button
+                  type="button"
+                  aria-label="Annotate file with blame"
+                  onClick={() => onOpenFileBlame(diff.filePath)}
+                  className="flex items-center gap-1 rounded border px-2 py-1 text-[11px] hover:bg-[var(--bg-hover)]"
+                  style={{
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  <FileCode2 size={11} />
+                  <span>Blame</span>
+                </button>
+              )}
+            </div>
+          )}
+
           {onDiffScopeChange && (
             <div
               className="flex overflow-hidden rounded border"

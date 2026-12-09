@@ -4,6 +4,12 @@ All notable changes to **GitAnvil** are documented in this file following [Keep 
 
 ## [Unreleased] — Phase 3 (Advanced Git Workflows)
 
+### Added (`010-file-history-and-blame`)
+
+- **File History with Rename Tracking**: Added `GetFileHistoryUseCase`, `GitFileHistoryParser`, and `git:getFileHistory` IPC contract executing `git log --follow --name-status -- <path>` with bounded limits (`1..500`), path-containment enforcement, and `pathAtCommit` / `previousPath` tracking across renames for accurate historical diffs.
+- **Annotate / Git Blame**: Added `GetFileBlameUseCase`, `GitBlameParser`, and `git:getFileBlame` IPC contract executing `git blame --porcelain [<commitHash>] -- <path>`, caching repeated commit metadata per SHA and identifying uncommitted (`0{40}`) lines.
+- **File History & Annotate UI & Demo Parity**: Implemented `DemoRepositoryAdapter` support for file history and blame, added `FileHistoryBlameModal` (`File History` tab with revision list, integrated `DiffViewer`, and per-revision `Blame`; `Annotate (Blame)` tab with grouped commit gutter, line numbers, and click-to-jump into `GitLogView`), and exposed triggers in `DiffViewer`, `CommitDetailsPane`, `CommitPanel`, and `CommandPalette`.
+
 ### Added (`009-interactive-rebase`)
 
 - **Shared IPC & Pure DDD Core**: Added `git:skipOperation`, `git:rebase:getPlan`, and `git:rebase:executeInteractive` channels and Zod schemas, `InteractiveRebaseService` (plan validation, newline-safe todo serialization, ordered `GIT_EDITOR` message queue), `InteractiveRebaseUseCase`, and `IntegrateBranchUseCase.skipOperation`.
