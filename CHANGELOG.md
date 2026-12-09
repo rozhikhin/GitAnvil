@@ -2,7 +2,12 @@
 
 All notable changes to **GitAnvil** are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Conventional Commits](https://www.conventionalcommits.org/).
 
-## [Unreleased]
+## [0.4.0] - 2026-12-09 — Phase 4 (Polish & Distribution)
+
+### Added (`014-signed-releases-and-polish`)
+
+- **Warning-Free Cross-Platform Packaging (`electron-builder.yml` & `package.json`)**: Bumped version to `0.4.0`, configured `"desktopName": "gitanvil.desktop"` and `linux.syncDesktopName: true` (eliminating Linux desktop-entry warnings), set collision-free artifact names for Linux (`AppImage`, `deb`) and Windows (`nsis`, `portable`), and added SHA-256 + RFC 3161 `win.signtoolOptions`.
+- **Deterministic Checksums & Tag Release Pipeline**: Added [scripts/generate-checksums.mjs](file:///data/repos/my/GitAnvil/scripts/generate-checksums.mjs) (`npm run dist:checksums`) generating sorted `SHA256SUMS` manifests for release installers while excluding `.blockmap` and unpacked directories, [.github/workflows/release.yml](file:///data/repos/my/GitAnvil/.github/workflows/release.yml) for `v*` tag releases with dual-OS verification, env-driven `WIN_CSC_LINK` / `WIN_CSC_KEY_PASSWORD` and optional `GPG_PRIVATE_KEY` signing, and [docs/RELEASE.md](file:///data/repos/my/GitAnvil/docs/RELEASE.md).
 
 ### Added (`013-high-scale-commit-log`)
 

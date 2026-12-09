@@ -1,5 +1,6 @@
 appId: com.gitanvil.app
 productName: GitAnvil
+copyright: Copyright © 2026 GitAnvil Contributors
 directories:
   output: dist
   buildResources: build
@@ -10,18 +11,29 @@ files:
 linux:
   icon: build/icon.png
   executableName: gitanvil
+  syncDesktopName: true
+  category: Development
   desktop:
     entry:
       Name: GitAnvil
+      GenericName: Git Client
       StartupWMClass: gitanvil
   target:
     - target: AppImage
       arch: [x64]
     - target: deb
       arch: [x64]
-  category: Development
+appImage:
+  artifactName: ${productName}-${version}-${arch}.${ext}
+deb:
+  artifactName: ${name}_${version}_${arch}.${ext}
 win:
   icon: build/icon.png
+  requestedExecutionLevel: asInvoker
+  signtoolOptions:
+    signingHashAlgorithms:
+      - sha256
+    rfc3161TimeStampServer: http://timestamp.digicert.com
   target:
     - target: nsis
       arch: [x64]
@@ -30,3 +42,6 @@ win:
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
+  artifactName: ${productName}-${version}-${arch}-setup.${ext}
+portable:
+  artifactName: ${productName}-${version}-${arch}-portable.${ext}
