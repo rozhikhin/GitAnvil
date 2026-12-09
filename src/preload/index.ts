@@ -6,6 +6,8 @@ import type { RemoteProgressEventDto } from '@shared/ipc/schemas';
 const api: GitAnvilApi = {
   getInitialState: () => ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_GET_INITIAL_STATE),
   openRepository: (req) => ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_OPEN_REPOSITORY, req),
+  activateTab: (req) => ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_ACTIVATE_TAB, req),
+  closeTab: (req) => ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_CLOSE_TAB, req),
   selectDirectory: () => ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_SELECT_DIRECTORY),
   switchToDemo: () => ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_SWITCH_TO_DEMO),
   setTheme: (req) => ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_SET_THEME, req),

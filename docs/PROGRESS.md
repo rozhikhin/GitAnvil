@@ -4,12 +4,12 @@ Last updated: **2026-12-09**
 
 ## Roadmap Overview
 
-| Phase       | Scope                                                                                                                                                | Status        | Progress |
-| :---------- | :--------------------------------------------------------------------------------------------------------------------------------------------------- | :------------ | :------- |
-| **Phase 1** | Walking Skeleton (Workbench, Demo + Local Git, DAG, Changelists, Diff, Branches/Shelf, Linux & Windows, Docs & Archive)                              | **Completed** | **100%** |
-| **Phase 2** | Core Git Operations (Checkout, Create/Delete Branch, Merge, Rebase, Cherry-Pick, Fetch/Pull/Push, Interactive Shelve/Unshelve, Partial Hunk Staging) | **Completed** | **100%** |
-| **Phase 3** | Advanced Git Workflows (3-Way Merge Conflict Resolver, Visual Interactive Rebase, File History, Annotate/Blame, Submodules, Worktrees)               | **Completed** | **100%** |
-| **Phase 4** | Polish & Distribution (Multi-tab Repositories, Virtualized 100k+ Commit Table, Signed `electron-builder` Releases)                                   | Planned       | 0%       |
+| Phase       | Scope                                                                                                                                                | Status          | Progress |
+| :---------- | :--------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------- | :------- |
+| **Phase 1** | Walking Skeleton (Workbench, Demo + Local Git, DAG, Changelists, Diff, Branches/Shelf, Linux & Windows, Docs & Archive)                              | **Completed**   | **100%** |
+| **Phase 2** | Core Git Operations (Checkout, Create/Delete Branch, Merge, Rebase, Cherry-Pick, Fetch/Pull/Push, Interactive Shelve/Unshelve, Partial Hunk Staging) | **Completed**   | **100%** |
+| **Phase 3** | Advanced Git Workflows (3-Way Merge Conflict Resolver, Visual Interactive Rebase, File History, Annotate/Blame, Submodules, Worktrees)               | **Completed**   | **100%** |
+| **Phase 4** | Polish & Distribution (Multi-tab Repositories, Virtualized 100k+ Commit Table, Signed `electron-builder` Releases)                                   | **In Progress** | **33%**  |
 
 ---
 
@@ -47,12 +47,20 @@ Last updated: **2026-12-09**
 
 ---
 
+## Phase 4 Capability Checklist
+
+| Capability                                                    | OpenSpec Canonical Spec                                                                                                                                                                                    | Implementation                                                                                                                                                                                                                                    | Verified By                                                                                                                                                                                                          |
+| :------------------------------------------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `012-multi-tab-repositories`: Multi-Tab Repository Workspaces | [multi-tab-repositories](file:///data/repos/my/GitAnvil/openspec/specs/multi-tab-repositories/spec.md), [repository-workspace](file:///data/repos/my/GitAnvil/openspec/specs/repository-workspace/spec.md) | `WorkspaceTabRecord`, `WorkspaceTabManager`, `ManageWorkspaceTabsUseCase`, `JsonWorkspaceStore` (`openTabs` + write queue), `DemoRepositoryAdapter` worktree `HEAD`, `useWorkspaceStore` `TabSessionState`, `RepoTabBar`, `CommandPalette`, `App` | `WorkspaceTabManager.spec.ts`, `ManageWorkspaceTabsUseCase.spec.ts`, `ipcSchemas.spec.ts`, `StoreAndDemo.spec.ts`, `container.integration.spec.ts`, `RepoTabBar.spec.tsx`, `CommandPalette.spec.tsx`, `App.spec.tsx` |
+
+---
+
 ## Quality Metrics Snapshot
 
-- **OpenSpec**: 9 canonical specs, 0 active changes, 11 archived changes (`npm run openspec:validate` passing)
+- **OpenSpec**: 10 canonical specs, 0 active changes, 12 archived changes (`npm run openspec:validate` passing)
 - **TypeScript**: Strict mode (`noUncheckedIndexedAccess`, `noUnusedLocals`) across `tsconfig.node.json` & `tsconfig.web.json` — 0 errors
 - **ESLint Architectural Boundaries**: Hexagonal/DDD `no-restricted-imports` — 0 errors, 0 warnings
-- **Test Suite**: 53 test files, 180 tests passing (`Shared`, `Core`, `Parsers` & `GitErrorClassifier`, `Store/Demo`, `Real Git CLI Integration`, `Container Integration`, `React UI`)
+- **Test Suite**: 56 test files, 199 tests passing (`Shared`, `Core`, `Parsers` & `GitErrorClassifier`, `Store/Demo`, `Real Git CLI Integration`, `Container Integration`, `React UI`)
 - **Build**: `electron-vite build` produces `out/main/index.js`, `out/preload/index.js`, and `out/renderer/index.html`
 
 ---
@@ -71,3 +79,4 @@ Last updated: **2026-12-09**
 - **2026-12-09 — `009-interactive-rebase` (Archived)**: Added Visual Interactive Rebase editor (`pick`, `reword`, `edit`, `squash`, `fixup`, `drop`, reordering, inline message editor), `InteractiveRebaseService` & `InteractiveRebaseUseCase`, `IntegrateBranchUseCase.skipOperation`, safe file-backed `GIT_SEQUENCE_EDITOR`/`GIT_EDITOR` execution (`ELECTRON_RUN_AS_NODE=1`, zero shell interpolation of user inputs), `DemoRepositoryAdapter` interactive rebase parity, `InteractiveRebaseModal`, and entry points across `App`, `GitLogView`, `CommitDetailsPane`, `BranchesPane`, and `CommandPalette`.
 - **2026-12-09 — `010-file-history-and-blame` (Archived)**: Added File History (`git log --follow --name-status` tracking `pathAtCommit` and `previousPath` across renames) and Annotate / Git Blame (`git blame --porcelain` with repeated SHA metadata caching and `0{40}` uncommitted line detection), `GetFileHistoryUseCase` & `GetFileBlameUseCase`, `GitFileHistoryParser` & `GitBlameParser`, `DemoRepositoryAdapter` parity, tabbed `FileHistoryBlameModal` with integrated `DiffViewer` and click-to-jump into `GitLogView`, and entry points across `DiffViewer`, `CommitDetailsPane`, `CommitPanel`, and `CommandPalette`.
 - **2026-12-09 — `011-submodules-and-worktrees` (Archived)**: Completed Phase 3 with Git Submodule inspection/init/update (`GitSubmoduleParser`, `.gitmodules` enrichment, `ManageSubmodulesUseCase`) and Git Worktree management (`GitWorktreeParser`, cross-platform `isCurrent` detection, `addWorktree`, `removeWorktree` with `DIRTY_WORKING_TREE` force-removal escalation, `ManageWorktreesUseCase`, and quick switching across `GitCliAdapter` and `DemoRepositoryAdapter`), plus `SubmodulesWorktreesPanel` in `ToolStripe` and `CommandPalette` shortcuts.
+- **2026-12-09 — `012-multi-tab-repositories` (Archived)**: Started Phase 4 with multi-tab repository workspaces (`WorkspaceTabRecord`, `WorkspaceTabManager`, `ManageWorkspaceTabsUseCase`, `workspace:activateTab` / `workspace:closeTab` IPC contracts), serialized `JsonWorkspaceStore` `openTabs` persistence with legacy migration and startup pruning, `DemoRepositoryAdapter` multi-worktree `HEAD` parity, isolated per-tab `TabSessionState` with `(repoPath, channel)` race guards in `useWorkspaceStore`, `RepoTabBar` (with `+` quick-open menu and middle-click close), `CommandPalette` tab commands, and `Ctrl+Tab` / `Ctrl+Shift+Tab` / `Ctrl+1..9` / `Ctrl+W` shortcuts.

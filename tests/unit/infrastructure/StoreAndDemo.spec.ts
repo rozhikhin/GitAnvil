@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -44,6 +44,62 @@ describe('JsonWorkspaceStore', () => {
 
     const cl = await store2.getChangelistState('/repos/MyRepo');
     expect(cl?.changelists[0]?.filePaths).toEqual(['a.ts']);
+    expect(state.openTabs.map((t) => t.path)).toContain('/repos/MyRepo');
+  });
+
+  it('persists openTabs, migrates legacy workspace.json, and serializes concurrent writes', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'gitanvil-store-tabs-'));
+    tempDirs.push(dir);
+    const filePath = join(dir, 'workspace.json');
+
+    // Legacy workspace.json without openTabs field
+    await writeFile(
+      filePath,
+      JSON.stringify({
+        theme: 'dark',
+        activeRepoPath: '/repos/Legacy',
+        recentRepositories: [
+          {
+            name: 'Legacy Repo',
+            path: '/repos/Legacy',
+            isDemo: false,
+            lastOpenedAt: '2026-12-09T12:00:00Z',
+          },
+        ],
+        changelistsByRepo: {},
+      }),
+      'utf8',
+    );
+
+    const store = new JsonWorkspaceStore(filePath);
+    const migrated = await store.loadState();
+    expect(migrated.openTabs).toEqual([
+      { path: '/repos/Legacy', name: 'Legacy Repo', isDemo: false },
+    ]);
+
+    // Concurrent writes should not corrupt JSON or drop updates
+    await Promise.all([
+      store.saveTabs(
+        [
+          { path: '/repos/Legacy', name: 'Legacy Repo', isDemo: false },
+          { path: 'demo://gitanvil', name: 'GitAnvil Demo', isDemo: true },
+        ],
+        'demo://gitanvil',
+      ),
+      store.saveChangelistState('/repos/Legacy', {
+        activeChangelistId: 'default',
+        changelists: [
+          { id: 'default', name: 'Default Changelist', comment: '', filePaths: ['x.ts'] },
+        ],
+      }),
+    ]);
+
+    const reloaded = await new JsonWorkspaceStore(filePath).loadState();
+    expect(reloaded.activeRepoPath).toBe('demo://gitanvil');
+    expect(reloaded.openTabs.map((t) => t.path)).toEqual(['/repos/Legacy', 'demo://gitanvil']);
+    expect(reloaded.changelistsByRepo['/repos/Legacy']?.changelists[0]?.filePaths).toEqual([
+      'x.ts',
+    ]);
   });
 });
 
@@ -456,5 +512,18 @@ describe('DemoRepositoryAdapter', () => {
       force: false,
     });
     expect(isOk(removeRes)).toBe(true);
+  });
+
+  it('marks distinct HEAD branches across simultaneous Demo and Demo worktree paths', async () => {
+    const adapter = new DemoRepositoryAdapter();
+    const mainBranches = await adapter.getBranches('demo://gitanvil');
+    const wtBranches = await adapter.getBranches('demo://gitanvil-wt-release');
+
+    expect(isOk(mainBranches)).toBe(true);
+    expect(isOk(wtBranches)).toBe(true);
+    if (!isOk(mainBranches) || !isOk(wtBranches)) return;
+
+    expect(mainBranches.value.find((b) => b.isHead)?.name).toBe('feature/dag-renderer');
+    expect(wtBranches.value.find((b) => b.isHead)?.name).toBe('release/0.2');
   });
 });

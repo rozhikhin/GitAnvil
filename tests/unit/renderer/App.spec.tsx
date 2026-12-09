@@ -104,6 +104,14 @@ function installMockBridge(): GitAnvilApi & {
     appVersion: '0.1.0',
     theme: 'dark',
     activeRepoPath: 'demo://gitanvil',
+    openTabs: [
+      {
+        path: 'demo://gitanvil',
+        name: 'GitAnvil Demo',
+        isDemo: true,
+        currentBranch: 'main',
+      },
+    ],
     recentRepositories: [
       {
         name: 'GitAnvil Demo',
@@ -118,6 +126,20 @@ function installMockBridge(): GitAnvilApi & {
   const api: GitAnvilApi = {
     getInitialState: vi.fn().mockResolvedValue(ok(initial)),
     openRepository: vi.fn().mockResolvedValue(ok(sampleSnapshot)),
+    activateTab: vi.fn().mockResolvedValue(
+      ok({
+        openTabs: initial.openTabs,
+        activeRepoPath: 'demo://gitanvil',
+        snapshot: null,
+      }),
+    ),
+    closeTab: vi.fn().mockResolvedValue(
+      ok({
+        openTabs: initial.openTabs,
+        activeRepoPath: 'demo://gitanvil',
+        snapshot: null,
+      }),
+    ),
     selectDirectory: vi.fn().mockResolvedValue(ok(null)),
     switchToDemo: vi.fn().mockResolvedValue(ok(sampleSnapshot)),
     setTheme: vi.fn().mockImplementation(({ theme }) => Promise.resolve(ok(theme))),
@@ -355,6 +377,8 @@ function installMockBridge(): GitAnvilApi & {
 describe('App Workbench', () => {
   beforeEach(() => {
     useWorkspaceStore.setState({
+      openTabs: [],
+      tabSessions: {},
       commandPaletteOpen: false,
       conflictModalOpen: false,
       conflictFilePath: null,
@@ -444,6 +468,7 @@ describe('App Workbench', () => {
         appVersion: '0.1.0',
         theme: 'dark',
         activeRepoPath: 'demo://gitanvil',
+        openTabs: [{ path: 'demo://gitanvil', name: 'GitAnvil Demo', isDemo: true }],
         recentRepositories: [],
         snapshot: mergeActiveSnapshot,
       }),
@@ -592,6 +617,7 @@ describe('App Workbench', () => {
         appVersion: '0.2.0',
         theme: 'dark',
         activeRepoPath: 'demo://gitanvil',
+        openTabs: [{ path: 'demo://gitanvil', name: 'GitAnvil Demo', isDemo: true }],
         recentRepositories: [],
         snapshot: conflictedSnapshot,
       }),
@@ -637,6 +663,7 @@ describe('App Workbench', () => {
         appVersion: '0.2.0',
         theme: 'dark',
         activeRepoPath: 'demo://gitanvil',
+        openTabs: [{ path: 'demo://gitanvil', name: 'GitAnvil Demo', isDemo: true }],
         recentRepositories: [],
         snapshot: rebaseSnapshot,
       }),
@@ -713,5 +740,249 @@ describe('App Workbench', () => {
 
     await user.click(screen.getByRole('button', { name: 'Switch to gitanvil-wt-release' }));
     expect(api.openRepository).toHaveBeenCalledWith({ repoPath: 'demo://gitanvil-wt-release' });
+  });
+
+  it('isolates per-tab state, guards against async tab-switch races, and supports Ctrl+Tab / Ctrl+1..9 / close', async () => {
+    const user = userEvent.setup();
+    const api = installMockBridge();
+
+    const alphaSnapshot: WorkspaceSnapshotDto = {
+      repository: {
+        id: 'repo-alpha',
+        name: 'AlphaRepo',
+        path: '/repos/alpha',
+        isDemo: false,
+        currentBranch: 'feat/alpha',
+        headCommitHash: 'bbbb2222',
+        isDetachedHead: false,
+        ahead: 0,
+        behind: 0,
+        remotes: ['origin'],
+      },
+      branches: [
+        {
+          name: 'feat/alpha',
+          fullName: 'refs/heads/feat/alpha',
+          kind: 'local',
+          isHead: true,
+          upstream: null,
+          ahead: 0,
+          behind: 0,
+          lastCommitHash: 'bbbb2222',
+          isFavorite: false,
+        },
+      ],
+      tags: [],
+      commitGraph: [
+        {
+          commit: {
+            hash: 'bbbb2222',
+            shortHash: 'bbbb222',
+            parentHashes: [],
+            authorName: 'Dana',
+            authorEmail: 'dana@gitanvil.dev',
+            authoredAt: '2026-12-09T13:00:00Z',
+            subject: 'feat: alpha repository commit',
+            body: '',
+            refs: [{ name: 'feat/alpha', kind: 'head' }],
+          },
+          lane: 0,
+          colorIndex: 0,
+          hasIncomingEdge: false,
+          activeLanes: [],
+          passThroughLanes: [],
+          convergedFromLanes: [],
+          convergedFromSlots: [],
+          edgesToParents: [],
+        },
+      ],
+      maxGraphLanes: 1,
+      changelists: [
+        {
+          id: 'default',
+          name: 'Default Changelist',
+          isDefault: true,
+          isActive: true,
+          comment: '',
+          files: [],
+        },
+      ],
+      shelfEntries: [],
+      totalChangesCount: 0,
+    };
+
+    let resolveSlowDemoDiff!: (value: Awaited<ReturnType<GitAnvilApi['getFileDiff']>>) => void;
+    const slowDemoDiffPromise = new Promise<Awaited<ReturnType<GitAnvilApi['getFileDiff']>>>(
+      (resolve) => {
+        resolveSlowDemoDiff = resolve;
+      },
+    );
+
+    vi.mocked(api.selectDirectory).mockResolvedValueOnce(ok('/repos/alpha'));
+    vi.mocked(api.openRepository).mockImplementation(async ({ repoPath }) => {
+      if (repoPath === '/repos/alpha') return ok(alphaSnapshot);
+      return ok(sampleSnapshot);
+    });
+    vi.mocked(api.getCommitDetails).mockImplementation(async ({ repoPath }) => {
+      if (repoPath === '/repos/alpha') {
+        return ok({
+          commit: alphaSnapshot.commitGraph[0]!.commit,
+          changedFiles: [
+            {
+              path: 'src/AlphaFile.ts',
+              oldPath: null,
+              status: 'added',
+              staged: false,
+              unstaged: false,
+              insertions: 10,
+              deletions: 0,
+            },
+          ],
+        });
+      }
+      return ok({
+        commit: sampleSnapshot.commitGraph[0]!.commit,
+        changedFiles: [
+          {
+            path: 'src/CommitFile.ts',
+            oldPath: null,
+            status: 'modified',
+            staged: true,
+            unstaged: false,
+            insertions: 2,
+            deletions: 0,
+          },
+        ],
+      });
+    });
+    vi.mocked(api.getFileDiff).mockImplementation(async ({ repoPath, filePath }) => {
+      if (repoPath === 'demo://gitanvil' && filePath === 'src/SlowDemoFile.ts') {
+        return slowDemoDiffPromise;
+      }
+      return ok({
+        filePath,
+        oldPath: null,
+        status: 'modified',
+        isBinary: false,
+        hunks: [
+          {
+            header: '@@ -1,1 +1,2 @@',
+            oldStart: 1,
+            oldLines: 1,
+            newStart: 1,
+            newLines: 2,
+            lines: [
+              { kind: 'context', oldLineNumber: 1, newLineNumber: 1, content: `// ${repoPath}` },
+              { kind: 'add', oldLineNumber: null, newLineNumber: 2, content: `// ${filePath}` },
+            ],
+            sideBySideRows: [],
+          },
+        ],
+        additions: 1,
+        deletions: 0,
+      });
+    });
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: /GitAnvil Demo/i })).toBeInTheDocument();
+      expect(screen.getAllByText('feat: initial seeded commit').length).toBeGreaterThanOrEqual(1);
+    });
+
+    // Switch Demo tab to Commit tool window
+    await user.click(screen.getByRole('button', { name: 'Commit' }));
+    expect(screen.getByText('Default Changelist')).toBeInTheDocument();
+
+    // Open AlphaRepo via + tab button -> opens second tab in Git Log mode
+    await user.click(screen.getByRole('button', { name: 'Open repository in new tab' }));
+    await user.click(screen.getByRole('menuitem', { name: /Open Local Folder/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: /AlphaRepo/i })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      expect(screen.getAllByText('feat: alpha repository commit').length).toBeGreaterThanOrEqual(1);
+    });
+
+    // Ctrl+1 switches back to Demo tab and restores its Commit tool window
+    fireEvent.keyDown(window, { code: 'Digit1', ctrlKey: true });
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: /GitAnvil Demo/i })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      expect(screen.getByText('Default Changelist')).toBeInTheDocument();
+    });
+
+    // Trigger an in-flight diff request on Demo tab, then switch via Ctrl+Tab to AlphaRepo before it resolves
+    const slowDiffPromise = useWorkspaceStore
+      .getState()
+      .openCommitFileDiff('src/SlowDemoFile.ts', 'aaaa1111');
+
+    fireEvent.keyDown(window, { code: 'Tab', ctrlKey: true });
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: /AlphaRepo/i })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      expect(screen.getAllByText('src/AlphaFile.ts').length).toBeGreaterThanOrEqual(1);
+    });
+
+    // Ctrl+Shift+Tab cycles back to Demo, then Ctrl+Tab returns to AlphaRepo
+    fireEvent.keyDown(window, { code: 'Tab', ctrlKey: true, shiftKey: true });
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: /GitAnvil Demo/i })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+    });
+    fireEvent.keyDown(window, { code: 'Tab', ctrlKey: true });
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: /AlphaRepo/i })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+    });
+
+    // Resolve Demo's slow request while AlphaRepo is active -> must NOT overwrite AlphaRepo's logDiff
+    await act(async () => {
+      resolveSlowDemoDiff(
+        ok({
+          filePath: 'src/SlowDemoFile.ts',
+          oldPath: null,
+          status: 'modified',
+          isBinary: false,
+          hunks: [],
+          additions: 1,
+          deletions: 0,
+        }),
+      );
+      await slowDiffPromise;
+    });
+
+    expect(useWorkspaceStore.getState().activeRepoPath).toBe('/repos/alpha');
+    expect(useWorkspaceStore.getState().logDiffFile).toBe('src/AlphaFile.ts');
+    expect(useWorkspaceStore.getState().tabSessions['demo://gitanvil']?.logDiffFile).toBe(
+      'src/SlowDemoFile.ts',
+    );
+
+    // Close AlphaRepo tab -> switches back to Demo tab
+    vi.mocked(api.closeTab).mockResolvedValueOnce(
+      ok({
+        openTabs: [{ path: 'demo://gitanvil', name: 'GitAnvil Demo', isDemo: true }],
+        activeRepoPath: 'demo://gitanvil',
+        snapshot: null,
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Close tab AlphaRepo' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('tab', { name: /AlphaRepo/i })).not.toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /GitAnvil Demo/i })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+    });
   });
 });

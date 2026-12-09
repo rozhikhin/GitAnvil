@@ -1,6 +1,8 @@
 export const IPC_CHANNELS = {
   WORKSPACE_GET_INITIAL_STATE: 'workspace:getInitialState',
   WORKSPACE_OPEN_REPOSITORY: 'workspace:openRepository',
+  WORKSPACE_ACTIVATE_TAB: 'workspace:activateTab',
+  WORKSPACE_CLOSE_TAB: 'workspace:closeTab',
   WORKSPACE_SELECT_DIRECTORY: 'workspace:selectDirectory',
   WORKSPACE_SWITCH_TO_DEMO: 'workspace:switchToDemo',
   WORKSPACE_SET_THEME: 'workspace:setTheme',

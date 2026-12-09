@@ -96,10 +96,12 @@ function createPorts(workingFiles: FileChange[] = []): {
     loadState: vi.fn().mockResolvedValue({
       theme: 'dark',
       activeRepoPath: 'demo://gitanvil',
+      openTabs: [],
       recentRepositories: [],
       changelistsByRepo: savedChangelists,
     }),
     addRecentRepository: vi.fn(),
+    saveTabs: vi.fn(),
     setTheme: vi.fn(),
     getChangelistState: vi.fn(async (repoPath) => savedChangelists[repoPath] ?? null),
     saveChangelistState: vi.fn(async (repoPath, next) => {

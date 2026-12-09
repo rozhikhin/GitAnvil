@@ -24,12 +24,14 @@ function createMemoryStore(): WorkspaceStorePort {
   const state: PersistedWorkspaceState = {
     theme: 'dark',
     activeRepoPath: '',
+    openTabs: [],
     recentRepositories: [],
     changelistsByRepo: {},
   };
   return {
     loadState: async () => state,
     addRecentRepository: async () => state,
+    saveTabs: async () => state,
     setTheme: async (t) => t,
     getChangelistState: async () => null,
     saveChangelistState: async () => {},

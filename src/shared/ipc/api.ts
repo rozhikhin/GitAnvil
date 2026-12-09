@@ -2,6 +2,7 @@ import type { AppError } from '../kernel/errors';
 import type { Result } from '../kernel/result';
 import type {
   AbortOperationRequestDto,
+  ActivateTabRequestDto,
   AddWorktreeRequestDto,
   ApplyHunkRequestDto,
   ApplyShelfRequestDto,
@@ -9,6 +10,7 @@ import type {
   ChangelistDto,
   CheckoutRequestDto,
   CherryPickRequestDto,
+  CloseTabRequestDto,
   CommitDetailsDto,
   CommitRequestDto,
   CommitResultDto,
@@ -50,6 +52,7 @@ import type {
   SetThemeRequestDto,
   SkipOperationRequestDto,
   SubmoduleInfoDto,
+  TabMutationResultDto,
   ThemeMode,
   UpdateSubmoduleRequestDto,
   WorkspaceSnapshotDto,
@@ -59,6 +62,8 @@ import type {
 export interface GitAnvilApi {
   getInitialState(): Promise<Result<InitialWorkspaceStateDto, AppError>>;
   openRepository(req: OpenRepositoryRequestDto): Promise<Result<WorkspaceSnapshotDto, AppError>>;
+  activateTab(req: ActivateTabRequestDto): Promise<Result<TabMutationResultDto, AppError>>;
+  closeTab(req: CloseTabRequestDto): Promise<Result<TabMutationResultDto, AppError>>;
   selectDirectory(): Promise<Result<string | null, AppError>>;
   switchToDemo(): Promise<Result<WorkspaceSnapshotDto, AppError>>;
   setTheme(req: SetThemeRequestDto): Promise<Result<ThemeMode, AppError>>;

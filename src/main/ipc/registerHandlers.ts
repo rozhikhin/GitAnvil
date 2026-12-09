@@ -3,11 +3,13 @@ import type { z } from 'zod';
 import { IPC_CHANNELS } from '@shared/ipc/channels';
 import {
   AbortOperationRequestSchema,
+  ActivateTabRequestSchema,
   AddWorktreeRequestSchema,
   ApplyHunkRequestSchema,
   ApplyShelfRequestSchema,
   CheckoutRequestSchema,
   CherryPickRequestSchema,
+  CloseTabRequestSchema,
   CommitRequestSchema,
   ContinueOperationRequestSchema,
   CreateBranchRequestSchema,
@@ -78,6 +80,18 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC_CHANNELS.WORKSPACE_OPEN_REPOSITORY, (_event, rawInput) =>
     withValidatedInput(OpenRepositoryRequestSchema, rawInput, ({ repoPath }) =>
       container.openRepository(repoPath),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.WORKSPACE_ACTIVATE_TAB, (_event, rawInput) =>
+    withValidatedInput(ActivateTabRequestSchema, rawInput, ({ repoPath, includeSnapshot }) =>
+      container.activateTab(repoPath, includeSnapshot),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.WORKSPACE_CLOSE_TAB, (_event, rawInput) =>
+    withValidatedInput(CloseTabRequestSchema, rawInput, ({ repoPath }) =>
+      container.closeTab(repoPath),
     ),
   );
 

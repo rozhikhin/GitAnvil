@@ -19,7 +19,12 @@ import {
   Sun,
   XCircle,
 } from 'lucide-react';
-import type { ActiveGitOperationDto, BranchDto, ThemeMode } from '@shared/ipc/schemas';
+import type {
+  ActiveGitOperationDto,
+  BranchDto,
+  ThemeMode,
+  WorkspaceTabDto,
+} from '@shared/ipc/schemas';
 import type { ActiveToolTab } from '../state/useWorkspaceStore';
 
 interface PaletteAction {
@@ -39,7 +44,13 @@ interface CommandPaletteProps {
   inspectedFilePath?: string | null;
   activeOperation?: ActiveGitOperationDto | null;
   conflictedCount?: number;
+  openTabs?: WorkspaceTabDto[];
+  activeRepoPath?: string;
   onClose: () => void;
+  onSelectTab?: (repoPath: string) => void;
+  onNextTab?: () => void;
+  onPrevTab?: () => void;
+  onCloseActiveTab?: () => void;
   onSwitchTool: (tool: ActiveToolTab) => void;
   onToggleBranches: () => void;
   onToggleTheme: () => void;
@@ -75,7 +86,13 @@ export function CommandPalette({
   inspectedFilePath,
   activeOperation,
   conflictedCount = 0,
+  openTabs = [],
+  activeRepoPath,
   onClose,
+  onSelectTab,
+  onNextTab,
+  onPrevTab,
+  onCloseActiveTab,
   onSwitchTool,
   onToggleBranches,
   onToggleTheme,
@@ -165,6 +182,49 @@ export function CommandPalette({
         icon: <GitBranch size={14} />,
         run: onSwitchToDemo,
       },
+      ...(onNextTab && openTabs.length > 1
+        ? [
+            {
+              id: 'tab-next',
+              label: 'Tabs: Next Repository Tab',
+              shortcut: 'Ctrl+Tab',
+              icon: <FolderGit2 size={14} />,
+              run: onNextTab,
+            },
+          ]
+        : []),
+      ...(onPrevTab && openTabs.length > 1
+        ? [
+            {
+              id: 'tab-prev',
+              label: 'Tabs: Previous Repository Tab',
+              shortcut: 'Ctrl+Shift+Tab',
+              icon: <FolderGit2 size={14} />,
+              run: onPrevTab,
+            },
+          ]
+        : []),
+      ...(onCloseActiveTab && (openTabs.length > 1 || activeRepoPath !== 'demo://gitanvil')
+        ? [
+            {
+              id: 'tab-close',
+              label: 'Tabs: Close Active Repository Tab',
+              shortcut: 'Ctrl+W',
+              icon: <XCircle size={14} />,
+              run: onCloseActiveTab,
+            },
+          ]
+        : []),
+      ...(onSelectTab
+        ? openTabs
+            .filter((t) => t.path !== activeRepoPath)
+            .map((t) => ({
+              id: `tab-switch-${t.path}`,
+              label: `Tab: Switch to ${t.name}`,
+              icon: <FolderGit2 size={14} />,
+              run: () => onSelectTab(t.path),
+            }))
+        : []),
       {
         id: 'refresh',
         label: 'Git: Refresh Repository Snapshot',
@@ -362,6 +422,7 @@ export function CommandPalette({
     ],
     [
       activeOperation,
+      activeRepoPath,
       branches,
       conflictedCount,
       currentBranch,
@@ -369,27 +430,32 @@ export function CommandPalette({
       onAbortOperation,
       onCheckoutBranch,
       onCherryPickCommit,
+      onCloseActiveTab,
       onContinueOperation,
       onFetch,
       onInitAllSubmodules,
       onMergeBranch,
+      onNextTab,
       onOpenConflictResolver,
       onOpenFileBlame,
       onOpenFileHistory,
       onOpenInteractiveRebase,
       onOpenLocalRepo,
       onOpenNewBranch,
+      onPrevTab,
       onPull,
       onPullRebase,
       onPush,
       onRebaseBranch,
       onRefresh,
+      onSelectTab,
       onSkipOperation,
       onSwitchToDemo,
       onSwitchTool,
       onToggleBranches,
       onToggleTheme,
       onUpdateSubmodulesRecursive,
+      openTabs,
       selectedCommitHash,
       theme,
     ],

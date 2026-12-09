@@ -103,10 +103,12 @@ function createMocks(): { git: GitRepositoryPort; store: WorkspaceStorePort } {
     loadState: vi.fn().mockResolvedValue({
       theme: 'dark',
       activeRepoPath: 'demo://gitanvil',
+      openTabs: [],
       recentRepositories: [],
       changelistsByRepo: {},
     }),
     addRecentRepository: vi.fn(),
+    saveTabs: vi.fn(),
     setTheme: vi.fn(),
     getChangelistState: vi.fn().mockResolvedValue(null),
     saveChangelistState: vi.fn().mockResolvedValue(undefined),

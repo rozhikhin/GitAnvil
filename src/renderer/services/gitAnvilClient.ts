@@ -13,6 +13,8 @@ function getBridge(): GitAnvilApi {
   return {
     getInitialState: unavailable,
     openRepository: unavailable,
+    activateTab: unavailable,
+    closeTab: unavailable,
     selectDirectory: unavailable,
     switchToDemo: unavailable,
     setTheme: unavailable,
@@ -59,6 +61,8 @@ function getBridge(): GitAnvilApi {
 export const gitAnvilClient: GitAnvilApi = {
   getInitialState: () => getBridge().getInitialState(),
   openRepository: (req) => getBridge().openRepository(req),
+  activateTab: (req) => getBridge().activateTab(req),
+  closeTab: (req) => getBridge().closeTab(req),
   selectDirectory: () => getBridge().selectDirectory(),
   switchToDemo: () => getBridge().switchToDemo(),
   setTheme: (req) => getBridge().setTheme(req),
