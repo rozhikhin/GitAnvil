@@ -168,4 +168,30 @@ describe('CommitPanel', () => {
       true,
     );
   });
+
+  it('displays Staged badge for staged files and supports Shelve Checked action', async () => {
+    const user = userEvent.setup();
+    const onShelveFiles = vi.fn().mockResolvedValue(true);
+
+    render(
+      <CommitPanel
+        changelists={changelists}
+        selectedDiffFile="src/a.ts"
+        activeDiff={null}
+        diffViewMode="side-by-side"
+        loading={false}
+        onSelectFile={vi.fn()}
+        onDiffModeChange={vi.fn()}
+        onCreateChangelist={vi.fn().mockResolvedValue(true)}
+        onMoveFile={vi.fn().mockResolvedValue(undefined)}
+        onSetActiveChangelist={vi.fn().mockResolvedValue(undefined)}
+        onCommit={vi.fn().mockResolvedValue(true)}
+        onShelveFiles={onShelveFiles}
+      />,
+    );
+
+    expect(screen.getByText('Staged')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Shelve Checked' }));
+    expect(onShelveFiles).toHaveBeenCalledWith(['src/a.ts', 'src/b.tsx']);
+  });
 });

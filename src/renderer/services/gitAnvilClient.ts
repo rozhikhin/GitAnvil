@@ -35,6 +35,10 @@ function getBridge(): GitAnvilApi {
     moveFileToChangelist: unavailable,
     setActiveChangelist: unavailable,
     deleteChangelist: unavailable,
+    createShelf: unavailable,
+    applyShelf: unavailable,
+    dropShelf: unavailable,
+    applyHunk: unavailable,
   };
 }
 
@@ -63,4 +67,8 @@ export const gitAnvilClient: GitAnvilApi = {
   moveFileToChangelist: (req) => getBridge().moveFileToChangelist(req),
   setActiveChangelist: (req) => getBridge().setActiveChangelist(req),
   deleteChangelist: (req) => getBridge().deleteChangelist(req),
+  createShelf: (req) => getBridge().createShelf(req),
+  applyShelf: (req) => getBridge().applyShelf(req),
+  dropShelf: (req) => getBridge().dropShelf(req),
+  applyHunk: (req) => getBridge().applyHunk(req),
 };

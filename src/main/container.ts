@@ -22,11 +22,21 @@ import {
   type RebaseBranchUseCaseInput,
 } from '@core/branches/application/IntegrateBranchUseCase';
 import {
+  ManageShelfUseCase,
+  type ApplyShelfUseCaseInput,
+  type CreateShelfUseCaseInput,
+  type DropShelfUseCaseInput,
+} from '@core/branches/application/ManageShelfUseCase';
+import {
   RemoteSyncUseCase,
   type FetchUseCaseInput,
   type PullUseCaseInput,
   type PushUseCaseInput,
 } from '@core/branches/application/RemoteSyncUseCase';
+import {
+  ApplyHunkActionUseCase,
+  type ApplyHunkActionInput,
+} from '@core/changes/application/ApplyHunkActionUseCase';
 import type { Changelist } from '@core/changes/domain/aggregates/ChangelistManager';
 import {
   CreateCommitUseCase,
@@ -50,12 +60,16 @@ import type {
   RepositoryInfo,
 } from '@core/repository/domain/entities/RepositoryInfo';
 import type {
+  ApplyPatchInput,
+  ApplyShelfInput,
   BranchOperationOutcome,
   CheckoutInput,
   CherryPickInput,
   CommitChangesInput,
   CreateBranchInput,
+  CreateShelfInput,
   DeleteBranchInput,
+  DropShelfInput,
   FetchInput,
   GetFileDiffOptions,
   GitRepositoryPort,
@@ -203,6 +217,34 @@ class RoutingGitRepositoryAdapter implements GitRepositoryPort {
   ): Promise<Result<BranchOperationOutcome, AppError>> {
     return this.resolve(repoPath).push(repoPath, input, onProgress);
   }
+
+  createShelf(
+    repoPath: string,
+    input: CreateShelfInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    return this.resolve(repoPath).createShelf(repoPath, input);
+  }
+
+  applyShelf(
+    repoPath: string,
+    input: ApplyShelfInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    return this.resolve(repoPath).applyShelf(repoPath, input);
+  }
+
+  dropShelf(
+    repoPath: string,
+    input: DropShelfInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    return this.resolve(repoPath).dropShelf(repoPath, input);
+  }
+
+  applyPatch(
+    repoPath: string,
+    input: ApplyPatchInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    return this.resolve(repoPath).applyPatch(repoPath, input);
+  }
 }
 
 export interface AppContainer {
@@ -238,6 +280,10 @@ export interface AppContainer {
     input: PushUseCaseInput,
     onProgress?: RemoteProgressCallback,
   ): Promise<Result<BranchOperationOutput, AppError>>;
+  createShelf(input: CreateShelfUseCaseInput): Promise<Result<BranchOperationOutput, AppError>>;
+  applyShelf(input: ApplyShelfUseCaseInput): Promise<Result<BranchOperationOutput, AppError>>;
+  dropShelf(input: DropShelfUseCaseInput): Promise<Result<BranchOperationOutput, AppError>>;
+  applyHunk(input: ApplyHunkActionInput): Promise<Result<BranchOperationOutput, AppError>>;
   createChangelist(repoPath: string, name: string): Promise<Result<Changelist[], AppError>>;
   moveFileToChangelist(
     repoPath: string,
@@ -266,6 +312,8 @@ export function createAppContainer(workspaceFilePath: string, appVersion: string
   const deleteBranchUseCase = new DeleteBranchUseCase(gitAdapter, getWorkspaceSnapshot);
   const integrateBranchUseCase = new IntegrateBranchUseCase(gitAdapter, getWorkspaceSnapshot);
   const remoteSyncUseCase = new RemoteSyncUseCase(gitAdapter, getWorkspaceSnapshot);
+  const manageShelfUseCase = new ManageShelfUseCase(gitAdapter, getWorkspaceSnapshot);
+  const applyHunkActionUseCase = new ApplyHunkActionUseCase(gitAdapter, getWorkspaceSnapshot);
 
   async function openAndRecord(repoPath: string): Promise<Result<WorkspaceSnapshot, AppError>> {
     const snapshotRes = await getWorkspaceSnapshot.execute(repoPath);
@@ -384,6 +432,22 @@ export function createAppContainer(workspaceFilePath: string, appVersion: string
 
     push(input: PushUseCaseInput, onProgress?: RemoteProgressCallback) {
       return remoteSyncUseCase.push(input, onProgress);
+    },
+
+    createShelf(input: CreateShelfUseCaseInput) {
+      return manageShelfUseCase.createShelf(input);
+    },
+
+    applyShelf(input: ApplyShelfUseCaseInput) {
+      return manageShelfUseCase.applyShelf(input);
+    },
+
+    dropShelf(input: DropShelfUseCaseInput) {
+      return manageShelfUseCase.dropShelf(input);
+    },
+
+    applyHunk(input: ApplyHunkActionInput) {
+      return applyHunkActionUseCase.execute(input);
     },
 
     createChangelist(repoPath: string, name: string) {

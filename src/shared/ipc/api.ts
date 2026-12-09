@@ -2,6 +2,8 @@ import type { AppError } from '../kernel/errors';
 import type { Result } from '../kernel/result';
 import type {
   AbortOperationRequestDto,
+  ApplyHunkRequestDto,
+  ApplyShelfRequestDto,
   BranchOperationResultDto,
   ChangelistDto,
   CheckoutRequestDto,
@@ -11,8 +13,10 @@ import type {
   CommitResultDto,
   CreateBranchRequestDto,
   CreateChangelistRequestDto,
+  CreateShelfRequestDto,
   DeleteBranchRequestDto,
   DeleteChangelistRequestDto,
+  DropShelfRequestDto,
   FetchRequestDto,
   FileDiffDto,
   GetCommitDetailsRequestDto,
@@ -63,4 +67,8 @@ export interface GitAnvilApi {
     req: SetActiveChangelistRequestDto,
   ): Promise<Result<ChangelistDto[], AppError>>;
   deleteChangelist(req: DeleteChangelistRequestDto): Promise<Result<ChangelistDto[], AppError>>;
+  createShelf(req: CreateShelfRequestDto): Promise<Result<BranchOperationResultDto, AppError>>;
+  applyShelf(req: ApplyShelfRequestDto): Promise<Result<BranchOperationResultDto, AppError>>;
+  dropShelf(req: DropShelfRequestDto): Promise<Result<BranchOperationResultDto, AppError>>;
+  applyHunk(req: ApplyHunkRequestDto): Promise<Result<BranchOperationResultDto, AppError>>;
 }

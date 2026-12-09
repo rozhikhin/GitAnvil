@@ -228,11 +228,15 @@ export const GetCommitDetailsRequestSchema = z.object({
 });
 export type GetCommitDetailsRequestDto = z.infer<typeof GetCommitDetailsRequestSchema>;
 
+export const DiffScopeSchema = z.enum(['head', 'unstaged', 'staged']);
+export type DiffScopeDto = z.infer<typeof DiffScopeSchema>;
+
 export const GetFileDiffRequestSchema = z.object({
   repoPath: z.string().trim().min(1),
   filePath: z.string().trim().min(1),
   commitHash: z.string().trim().min(4).optional(),
   staged: z.boolean().optional(),
+  scope: DiffScopeSchema.optional(),
   stashRef: z.string().trim().min(1).optional(),
 });
 export type GetFileDiffRequestDto = z.infer<typeof GetFileDiffRequestSchema>;
@@ -380,3 +384,36 @@ export const PushRequestSchema = z.object({
   forceWithLease: z.boolean().optional(),
 });
 export type PushRequestDto = z.infer<typeof PushRequestSchema>;
+
+export const CreateShelfRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  name: z.string().trim().min(1, 'Shelf name must not be empty').max(120),
+  paths: z.array(z.string().trim().min(1)).optional(),
+  includeUntracked: z.boolean().default(true),
+});
+export type CreateShelfRequestDto = z.infer<typeof CreateShelfRequestSchema>;
+
+export const ApplyShelfRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  shelfId: z.string().trim().min(1, 'Shelf ID is required'),
+  pop: z.boolean().default(false),
+});
+export type ApplyShelfRequestDto = z.infer<typeof ApplyShelfRequestSchema>;
+
+export const DropShelfRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  shelfId: z.string().trim().min(1, 'Shelf ID is required'),
+});
+export type DropShelfRequestDto = z.infer<typeof DropShelfRequestSchema>;
+
+export const HunkActionSchema = z.enum(['stage', 'unstage', 'revert']);
+export type HunkActionDto = z.infer<typeof HunkActionSchema>;
+
+export const ApplyHunkRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  filePath: z.string().trim().min(1),
+  hunkIndex: z.number().int().nonnegative(),
+  action: HunkActionSchema,
+  selectedLineIndices: z.array(z.number().int().nonnegative()).optional(),
+});
+export type ApplyHunkRequestDto = z.infer<typeof ApplyHunkRequestSchema>;

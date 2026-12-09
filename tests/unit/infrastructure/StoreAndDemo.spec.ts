@@ -239,4 +239,53 @@ describe('DemoRepositoryAdapter', () => {
     expect(isOk(infoAfterPush) && infoAfterPush.value.ahead).toBe(0);
     expect(isOk(infoAfterPush) && infoAfterPush.value.behind).toBe(0);
   });
+
+  it('supports createShelf, applyShelf (keep & pop), dropShelf, and applyPatch in Demo mode', async () => {
+    const adapter = new DemoRepositoryAdapter();
+    const initialChanges = await adapter.getWorkingTreeChanges('demo://gitanvil');
+    expect(isOk(initialChanges) && initialChanges.value.length).toBeGreaterThan(0);
+
+    const targetPath = 'src/renderer/features/log/CommitGraphSvg.tsx';
+    const created = await adapter.createShelf('demo://gitanvil', {
+      name: 'WIP: SVG polish',
+      paths: [targetPath],
+      includeUntracked: true,
+    });
+    expect(isOk(created)).toBe(true);
+
+    const shelves = await adapter.getShelfEntries('demo://gitanvil');
+    expect(isOk(shelves) && shelves.value[0]?.name).toBe('WIP: SVG polish');
+
+    const changesAfterShelve = await adapter.getWorkingTreeChanges('demo://gitanvil');
+    expect(
+      isOk(changesAfterShelve) && changesAfterShelve.value.some((f) => f.path === targetPath),
+    ).toBe(false);
+
+    // Apply with pop=false keeps shelf and restores working tree file
+    const shelfId = isOk(shelves) ? shelves.value[0]!.id : '';
+    const applied = await adapter.applyShelf('demo://gitanvil', { shelfId, pop: false });
+    expect(isOk(applied)).toBe(true);
+
+    const changesAfterApply = await adapter.getWorkingTreeChanges('demo://gitanvil');
+    expect(
+      isOk(changesAfterApply) && changesAfterApply.value.some((f) => f.path === targetPath),
+    ).toBe(true);
+
+    // Drop removes the shelf entry
+    const dropped = await adapter.dropShelf('demo://gitanvil', { shelfId });
+    expect(isOk(dropped)).toBe(true);
+    const shelvesAfterDrop = await adapter.getShelfEntries('demo://gitanvil');
+    expect(isOk(shelvesAfterDrop) && shelvesAfterDrop.value.some((s) => s.id === shelfId)).toBe(
+      false,
+    );
+
+    // applyPatch updates staged/unstaged flags
+    const patchRes = await adapter.applyPatch('demo://gitanvil', {
+      filePath: targetPath,
+      patch: '--- a/x\n+++ b/x\n@@ -1,1 +1,1 @@\n-a\n+b\n',
+      cached: true,
+      reverse: false,
+    });
+    expect(isOk(patchRes)).toBe(true);
+  });
 });

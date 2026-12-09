@@ -72,6 +72,10 @@ function createPorts(workingFiles: FileChange[] = []): {
     fetch: vi.fn(),
     pull: vi.fn(),
     push: vi.fn(),
+    createShelf: vi.fn(),
+    applyShelf: vi.fn(),
+    dropShelf: vi.fn(),
+    applyPatch: vi.fn(),
   };
 
   const store: WorkspaceStorePort = {

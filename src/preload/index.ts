@@ -36,6 +36,10 @@ const api: GitAnvilApi = {
   moveFileToChangelist: (req) => ipcRenderer.invoke(IPC_CHANNELS.CHANGELIST_MOVE_FILE, req),
   setActiveChangelist: (req) => ipcRenderer.invoke(IPC_CHANNELS.CHANGELIST_SET_ACTIVE, req),
   deleteChangelist: (req) => ipcRenderer.invoke(IPC_CHANNELS.CHANGELIST_DELETE, req),
+  createShelf: (req) => ipcRenderer.invoke(IPC_CHANNELS.SHELF_CREATE, req),
+  applyShelf: (req) => ipcRenderer.invoke(IPC_CHANNELS.SHELF_APPLY, req),
+  dropShelf: (req) => ipcRenderer.invoke(IPC_CHANNELS.SHELF_DROP, req),
+  applyHunk: (req) => ipcRenderer.invoke(IPC_CHANNELS.DIFF_APPLY_HUNK, req),
 };
 
 contextBridge.exposeInMainWorld('gitAnvil', api);

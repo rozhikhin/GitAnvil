@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Archive,
   CheckSquare,
   FolderPlus,
   GitCommitHorizontal,
@@ -20,11 +21,17 @@ interface CommitPanelProps {
   selectedDiffFile: string | null;
   activeDiff: FileDiffDto | null;
   diffViewMode: DiffViewMode;
+  diffScope?: 'unstaged' | 'staged';
   loading: boolean;
   headCommitSubject?: string;
   headCommitBody?: string;
   onSelectFile: (filePath: string) => void;
   onDiffModeChange: (mode: DiffViewMode) => void;
+  onDiffScopeChange?: (scope: 'unstaged' | 'staged') => void;
+  onStageHunk?: (hunkIndex: number, selectedLineIndices?: number[]) => void;
+  onUnstageHunk?: (hunkIndex: number, selectedLineIndices?: number[]) => void;
+  onRevertHunk?: (hunkIndex: number, selectedLineIndices?: number[]) => void;
+  onShelveFiles?: (paths: string[]) => Promise<boolean>;
   onCreateChangelist: (name: string) => Promise<boolean>;
   onMoveFile: (filePath: string, targetChangelistId: string) => Promise<void>;
   onSetActiveChangelist: (changelistId: string) => Promise<void>;
@@ -37,11 +44,17 @@ export function CommitPanel({
   selectedDiffFile,
   activeDiff,
   diffViewMode,
+  diffScope = 'unstaged',
   loading,
   headCommitSubject,
   headCommitBody,
   onSelectFile,
   onDiffModeChange,
+  onDiffScopeChange,
+  onStageHunk,
+  onUnstageHunk,
+  onRevertHunk,
+  onShelveFiles,
   onCreateChangelist,
   onMoveFile,
   onSetActiveChangelist,
@@ -192,15 +205,30 @@ export function CommitPanel({
           >
             Changelists
           </span>
-          <button
-            type="button"
-            onClick={() => setNewListOpen((prev) => !prev)}
-            className="flex items-center gap-1 rounded px-2 py-0.5 text-[11px] hover:bg-[var(--bg-hover)]"
-            style={{ color: 'var(--accent)' }}
-          >
-            <Plus size={12} />
-            <span>New Changelist</span>
-          </button>
+          <div className="flex items-center gap-1">
+            {onShelveFiles && (
+              <button
+                type="button"
+                disabled={loading || checkedPaths.size === 0}
+                onClick={() => void onShelveFiles(allFilePaths.filter((p) => checkedPaths.has(p)))}
+                title="Shelve checked files"
+                className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] hover:bg-[var(--bg-hover)] disabled:opacity-45"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <Archive size={11} />
+                <span>Shelve Checked</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setNewListOpen((prev) => !prev)}
+              className="flex items-center gap-1 rounded px-2 py-0.5 text-[11px] hover:bg-[var(--bg-hover)]"
+              style={{ color: 'var(--accent)' }}
+            >
+              <Plus size={12} />
+              <span>New Changelist</span>
+            </button>
+          </div>
         </div>
 
         {newListOpen && (
@@ -347,6 +375,17 @@ export function CommitPanel({
                         >
                           <FilePathLabel path={file.path} />
                         </button>
+                        {file.staged && (
+                          <span
+                            className="shrink-0 rounded px-1 py-0.5 text-[9px] font-semibold uppercase"
+                            style={{
+                              backgroundColor: 'var(--diff-add-bg)',
+                              color: 'var(--status-added)',
+                            }}
+                          >
+                            Staged
+                          </span>
+                        )}
 
                         {changelists.length > 1 && (
                           <select
@@ -492,7 +531,16 @@ export function CommitPanel({
 
       {/* Right: Diff Viewer */}
       <section className="min-w-0 flex-1 overflow-hidden">
-        <DiffViewer diff={activeDiff} mode={diffViewMode} onModeChange={onDiffModeChange} />
+        <DiffViewer
+          diff={activeDiff}
+          mode={diffViewMode}
+          diffScope={diffScope}
+          onModeChange={onDiffModeChange}
+          {...(onDiffScopeChange ? { onDiffScopeChange } : {})}
+          {...(onStageHunk ? { onStageHunk } : {})}
+          {...(onUnstageHunk ? { onUnstageHunk } : {})}
+          {...(onRevertHunk ? { onRevertHunk } : {})}
+        />
       </section>
     </div>
   );

@@ -105,4 +105,34 @@ describe('ShelfPanel', () => {
     await user.click(screen.getByRole('button', { name: /Experiment: virtual log/i }));
     expect(screen.getByText('log.tsx')).toBeInTheDocument();
   });
+
+  it('creates, applies, pops, and drops shelf entries interactively', async () => {
+    const user = userEvent.setup();
+    const onCreateShelf = vi.fn().mockResolvedValue(true);
+    const onApplyShelf = vi.fn().mockResolvedValue(true);
+    const onDropShelf = vi.fn().mockResolvedValue(true);
+
+    render(
+      <ShelfPanel
+        entries={entries}
+        onCreateShelf={onCreateShelf}
+        onApplyShelf={onApplyShelf}
+        onDropShelf={onDropShelf}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'New shelf' }));
+    await user.type(screen.getByLabelText('Shelf name'), 'WIP: cleanup');
+    await user.click(screen.getByRole('button', { name: 'Shelve' }));
+    expect(onCreateShelf).toHaveBeenCalledWith('WIP: cleanup', true);
+
+    await user.click(screen.getByRole('button', { name: 'Apply shelf' }));
+    expect(onApplyShelf).toHaveBeenCalledWith('shelf-1', false);
+
+    await user.click(screen.getByRole('button', { name: 'Pop shelf' }));
+    expect(onApplyShelf).toHaveBeenCalledWith('shelf-1', true);
+
+    await user.click(screen.getByRole('button', { name: 'Drop shelf' }));
+    expect(onDropShelf).toHaveBeenCalledWith('shelf-1');
+  });
 });

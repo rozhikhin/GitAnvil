@@ -1,24 +1,71 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Columns2, FileCode2, Rows2 } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Columns2,
+  FileCode2,
+  RotateCcw,
+  Rows2,
+  Undo2,
+} from 'lucide-react';
 import type { DiffLineDto, FileDiffDto } from '@shared/ipc/schemas';
 import type { DiffViewMode } from '../../state/useWorkspaceStore';
 
 interface DiffViewerProps {
   diff: FileDiffDto | null;
   mode: DiffViewMode;
+  diffScope?: 'unstaged' | 'staged';
   onModeChange: (mode: DiffViewMode) => void;
+  onDiffScopeChange?: (scope: 'unstaged' | 'staged') => void;
+  onStageHunk?: (hunkIndex: number, selectedLineIndices?: number[]) => void;
+  onUnstageHunk?: (hunkIndex: number, selectedLineIndices?: number[]) => void;
+  onRevertHunk?: (hunkIndex: number, selectedLineIndices?: number[]) => void;
 }
 
-export function DiffViewer({ diff, mode, onModeChange }: DiffViewerProps) {
+export function DiffViewer({
+  diff,
+  mode,
+  diffScope = 'unstaged',
+  onModeChange,
+  onDiffScopeChange,
+  onStageHunk,
+  onUnstageHunk,
+  onRevertHunk,
+}: DiffViewerProps) {
   const [activeHunkIndex, setActiveHunkIndex] = useState(0);
+  const [selectedLinesByHunk, setSelectedLinesByHunk] = useState<Map<number, Set<number>>>(
+    () => new Map(),
+  );
   const hunkRefs = useRef<Array<HTMLDivElement | null>>([]);
   const diffFileKey = diff?.filePath ?? '';
   const hunkCount = diff?.hunks.length ?? 0;
+  const additions = diff?.additions ?? 0;
+  const deletions = diff?.deletions ?? 0;
 
   useEffect(() => {
     setActiveHunkIndex(0);
+    setSelectedLinesByHunk(new Map());
     hunkRefs.current = [];
-  }, [diffFileKey, hunkCount]);
+  }, [diffFileKey, hunkCount, diffScope, additions, deletions]);
+
+  const toggleLineSelection = (hunkIndex: number, lineIndex: number) => {
+    setSelectedLinesByHunk((prev) => {
+      const next = new Map(prev);
+      const existing = new Set(next.get(hunkIndex) ?? []);
+      if (existing.has(lineIndex)) {
+        existing.delete(lineIndex);
+      } else {
+        existing.add(lineIndex);
+      }
+      if (existing.size === 0) {
+        next.delete(hunkIndex);
+      } else {
+        next.set(hunkIndex, existing);
+      }
+      return next;
+    });
+  };
 
   if (!diff) {
     return (
@@ -77,6 +124,38 @@ export function DiffViewer({ diff, mode, onModeChange }: DiffViewerProps) {
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          {onDiffScopeChange && (
+            <div
+              className="flex overflow-hidden rounded border"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <button
+                type="button"
+                onClick={() => onDiffScopeChange('unstaged')}
+                className="px-2 py-1 text-[11px]"
+                style={{
+                  backgroundColor:
+                    diffScope === 'unstaged' ? 'var(--bg-selection)' : 'var(--bg-elevated)',
+                  color: diffScope === 'unstaged' ? 'var(--text-strong)' : 'var(--text-secondary)',
+                }}
+              >
+                Unstaged
+              </button>
+              <button
+                type="button"
+                onClick={() => onDiffScopeChange('staged')}
+                className="px-2 py-1 text-[11px]"
+                style={{
+                  backgroundColor:
+                    diffScope === 'staged' ? 'var(--bg-selection)' : 'var(--bg-elevated)',
+                  color: diffScope === 'staged' ? 'var(--text-strong)' : 'var(--text-secondary)',
+                }}
+              >
+                Staged
+              </button>
+            </div>
+          )}
+
           {diff.hunks.length > 0 && (
             <div className="flex items-center gap-0.5">
               <button
@@ -148,43 +227,117 @@ export function DiffViewer({ diff, mode, onModeChange }: DiffViewerProps) {
             No textual differences in this file
           </div>
         ) : (
-          diff.hunks.map((hunk, idx) => (
-            <div
-              key={`${hunk.header}-${idx}`}
-              ref={(el) => {
-                hunkRefs.current[idx] = el;
-              }}
-              className="min-w-full w-max border-b"
-              style={{ borderColor: 'var(--border-subtle)' }}
-            >
-              <div
-                className="px-3 py-1 text-[11px]"
-                style={{
-                  backgroundColor: 'var(--diff-hunk-bg)',
-                  color: 'var(--diff-hunk-text)',
-                }}
-              >
-                {hunk.header}
-              </div>
+          diff.hunks.map((hunk, idx) => {
+            const selectedSet = selectedLinesByHunk.get(idx);
+            const selectedIndices =
+              selectedSet && selectedSet.size > 0
+                ? Array.from(selectedSet).sort((a, b) => a - b)
+                : undefined;
+            const selectedCount = selectedIndices?.length ?? 0;
+            const showHunkActions =
+              diff.status !== 'untracked' &&
+              Boolean(
+                (diffScope === 'unstaged' && (onStageHunk || onRevertHunk)) ||
+                (diffScope === 'staged' && onUnstageHunk),
+              );
 
-              {mode === 'unified' ? (
-                <div>
-                  {hunk.lines.map((line, lIdx) => (
-                    <UnifiedDiffRow key={lIdx} line={line} />
-                  ))}
-                </div>
-              ) : (
-                <div className="divide-y divide-transparent">
-                  {hunk.sideBySideRows.map((row, rIdx) => (
-                    <div key={rIdx} className="grid grid-cols-2">
-                      <SideCell line={row.left} side="left" />
-                      <SideCell line={row.right} side="right" />
+            return (
+              <div
+                key={`${hunk.header}-${idx}`}
+                ref={(el) => {
+                  hunkRefs.current[idx] = el;
+                }}
+                className="min-w-full w-max border-b"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                <div
+                  className="flex items-center justify-between gap-3 px-3 py-1 text-[11px]"
+                  style={{
+                    backgroundColor: 'var(--diff-hunk-bg)',
+                    color: 'var(--diff-hunk-text)',
+                  }}
+                >
+                  <span>{hunk.header}</span>
+                  {showHunkActions && (
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {diffScope === 'unstaged' && onStageHunk && (
+                        <button
+                          type="button"
+                          onClick={() => onStageHunk(idx, selectedIndices)}
+                          className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold"
+                          style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-text)' }}
+                        >
+                          <Check size={10} />
+                          <span>
+                            {selectedCount > 0 ? `Stage Selected (${selectedCount})` : 'Stage Hunk'}
+                          </span>
+                        </button>
+                      )}
+                      {diffScope === 'unstaged' && onRevertHunk && (
+                        <button
+                          type="button"
+                          onClick={() => onRevertHunk(idx, selectedIndices)}
+                          className="flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold hover:bg-[var(--bg-hover)]"
+                          style={{
+                            borderColor: 'var(--border-subtle)',
+                            color: 'var(--status-conflicted)',
+                          }}
+                        >
+                          <RotateCcw size={10} />
+                          <span>
+                            {selectedCount > 0
+                              ? `Revert Selected (${selectedCount})`
+                              : 'Revert Hunk'}
+                          </span>
+                        </button>
+                      )}
+                      {diffScope === 'staged' && onUnstageHunk && (
+                        <button
+                          type="button"
+                          onClick={() => onUnstageHunk(idx, selectedIndices)}
+                          className="flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold hover:bg-[var(--bg-hover)]"
+                          style={{
+                            borderColor: 'var(--border-subtle)',
+                            color: 'var(--text-strong)',
+                          }}
+                        >
+                          <Undo2 size={10} />
+                          <span>
+                            {selectedCount > 0
+                              ? `Unstage Selected (${selectedCount})`
+                              : 'Unstage Hunk'}
+                          </span>
+                        </button>
+                      )}
                     </div>
-                  ))}
+                  )}
                 </div>
-              )}
-            </div>
-          ))
+
+                {mode === 'unified' ? (
+                  <div>
+                    {hunk.lines.map((line, lIdx) => (
+                      <UnifiedDiffRow
+                        key={lIdx}
+                        line={line}
+                        selectable={showHunkActions && line.kind !== 'context'}
+                        selected={Boolean(selectedSet?.has(lIdx))}
+                        onToggleSelect={() => toggleLineSelection(idx, lIdx)}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="divide-y divide-transparent">
+                    {hunk.sideBySideRows.map((row, rIdx) => (
+                      <div key={rIdx} className="grid grid-cols-2">
+                        <SideCell line={row.left} side="left" />
+                        <SideCell line={row.right} side="right" />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })
         )}
       </div>
     </div>
@@ -212,12 +365,41 @@ function lineColors(line: DiffLineDto | null): { bg: string; gutter: string; tex
   return { bg: 'transparent', gutter: 'transparent', text: 'var(--text-primary)' };
 }
 
-function UnifiedDiffRow({ line }: { line: DiffLineDto }) {
+function UnifiedDiffRow({
+  line,
+  selectable = false,
+  selected = false,
+  onToggleSelect,
+}: {
+  line: DiffLineDto;
+  selectable?: boolean;
+  selected?: boolean;
+  onToggleSelect?: () => void;
+}) {
   const colors = lineColors(line);
   const prefix = line.kind === 'add' ? '+' : line.kind === 'delete' ? '-' : ' ';
 
   return (
-    <div className="flex" style={{ backgroundColor: colors.bg }}>
+    <div
+      className="flex"
+      style={{
+        backgroundColor: selected ? 'var(--bg-selection)' : colors.bg,
+      }}
+    >
+      {selectable ? (
+        <span
+          className="flex w-6 shrink-0 items-center justify-center"
+          style={{ backgroundColor: colors.gutter }}
+        >
+          <input
+            type="checkbox"
+            aria-label={`Select diff line ${line.newLineNumber ?? line.oldLineNumber ?? ''}`}
+            checked={selected}
+            onChange={onToggleSelect}
+            className="h-3 w-3 accent-[var(--accent)]"
+          />
+        </span>
+      ) : null}
       <span
         className="w-10 shrink-0 select-none px-1.5 text-right text-[11px]"
         style={{ backgroundColor: colors.gutter, color: 'var(--text-muted)' }}

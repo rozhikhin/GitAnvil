@@ -23,6 +23,10 @@ export const IPC_CHANNELS = {
   CHANGELIST_MOVE_FILE: 'changelist:moveFile',
   CHANGELIST_SET_ACTIVE: 'changelist:setActive',
   CHANGELIST_DELETE: 'changelist:delete',
+  SHELF_CREATE: 'shelf:create',
+  SHELF_APPLY: 'shelf:apply',
+  SHELF_DROP: 'shelf:drop',
+  DIFF_APPLY_HUNK: 'diff:applyHunk',
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

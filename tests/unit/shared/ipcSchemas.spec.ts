@@ -2,18 +2,24 @@ import { describe, expect, it } from 'vitest';
 import {
   AbortOperationRequestSchema,
   ActiveGitOperationSchema,
+  ApplyHunkRequestSchema,
+  ApplyShelfRequestSchema,
   BranchOperationResultSchema,
   CheckoutRequestSchema,
   CherryPickRequestSchema,
   CommitRequestSchema,
   CreateBranchRequestSchema,
   CreateChangelistRequestSchema,
+  CreateShelfRequestSchema,
   DeleteBranchRequestSchema,
   DeleteChangelistRequestSchema,
+  DiffScopeSchema,
+  DropShelfRequestSchema,
   FetchRequestSchema,
   GetCommitDetailsRequestSchema,
   GetFileDiffRequestSchema,
   GetSnapshotRequestSchema,
+  HunkActionSchema,
   MergeBranchRequestSchema,
   MoveFileToChangelistRequestSchema,
   OpenRepositoryRequestSchema,
@@ -313,5 +319,69 @@ describe('IPC Channels & Zod Schemas', () => {
     expect(authError('Auth failed').code).toBe('AUTH_ERROR');
     expect(nonFastForwardError('Rejected push').code).toBe('NON_FAST_FORWARD');
     expect(remoteNotConfiguredError('No remote').code).toBe('REMOTE_NOT_CONFIGURED');
+  });
+
+  it('validates shelf and hunk partial-staging schemas', () => {
+    expect(DiffScopeSchema.safeParse('unstaged').success).toBe(true);
+    expect(DiffScopeSchema.safeParse('staged').success).toBe(true);
+    expect(DiffScopeSchema.safeParse('head').success).toBe(true);
+    expect(DiffScopeSchema.safeParse('working').success).toBe(false);
+
+    expect(
+      GetFileDiffRequestSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+        filePath: 'src/App.tsx',
+        scope: 'unstaged',
+      }).success,
+    ).toBe(true);
+
+    const parsedCreateShelf = CreateShelfRequestSchema.safeParse({
+      repoPath: 'demo://gitanvil',
+      name: 'WIP: parser',
+      paths: ['src/a.ts'],
+    });
+    expect(parsedCreateShelf.success).toBe(true);
+    if (parsedCreateShelf.success) {
+      expect(parsedCreateShelf.data.includeUntracked).toBe(true);
+    }
+
+    const parsedApplyShelf = ApplyShelfRequestSchema.safeParse({
+      repoPath: 'demo://gitanvil',
+      shelfId: 'stash@{0}',
+    });
+    expect(parsedApplyShelf.success).toBe(true);
+    if (parsedApplyShelf.success) {
+      expect(parsedApplyShelf.data.pop).toBe(false);
+    }
+
+    expect(
+      DropShelfRequestSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+        shelfId: 'stash@{0}',
+      }).success,
+    ).toBe(true);
+
+    expect(HunkActionSchema.safeParse('stage').success).toBe(true);
+    expect(HunkActionSchema.safeParse('unstage').success).toBe(true);
+    expect(HunkActionSchema.safeParse('revert').success).toBe(true);
+
+    expect(
+      ApplyHunkRequestSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+        filePath: 'src/App.tsx',
+        hunkIndex: 0,
+        action: 'stage',
+        selectedLineIndices: [1, 2],
+      }).success,
+    ).toBe(true);
+
+    expect(
+      ApplyHunkRequestSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+        filePath: 'src/App.tsx',
+        hunkIndex: -1,
+        action: 'stage',
+      }).success,
+    ).toBe(false);
   });
 });

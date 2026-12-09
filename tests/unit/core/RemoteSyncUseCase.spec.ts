@@ -45,6 +45,10 @@ function createMocks(overrides?: {
     fetch: vi.fn().mockResolvedValue(ok({ summary: 'Fetched from origin' })),
     pull: vi.fn().mockResolvedValue(ok({ summary: 'Pulled origin/main' })),
     push: vi.fn().mockResolvedValue(ok({ summary: 'Pushed main to origin' })),
+    createShelf: vi.fn(),
+    applyShelf: vi.fn(),
+    dropShelf: vi.fn(),
+    applyPatch: vi.fn(),
   };
 
   const getWorkspaceSnapshot = {

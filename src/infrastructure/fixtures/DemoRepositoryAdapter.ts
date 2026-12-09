@@ -9,12 +9,16 @@ import type {
   RepositoryInfo,
 } from '@core/repository/domain/entities/RepositoryInfo';
 import type {
+  ApplyPatchInput,
+  ApplyShelfInput,
   BranchOperationOutcome,
   CheckoutInput,
   CherryPickInput,
   CommitChangesInput,
   CreateBranchInput,
+  CreateShelfInput,
   DeleteBranchInput,
+  DropShelfInput,
   FetchInput,
   GetFileDiffOptions,
   GitRepositoryPort,
@@ -60,6 +64,7 @@ export class DemoRepositoryAdapter implements GitRepositoryPort {
     files: [...s.files],
   }));
   private commitCounter = 1;
+  private shelfCounter = 3;
   private activeOperation: ActiveGitOperation | null = null;
 
   async isValidRepository(_repoPath: string): Promise<Result<boolean, AppError>> {
@@ -173,6 +178,17 @@ export class DemoRepositoryAdapter implements GitRepositoryPort {
       `diff --git a/${filePath} b/${filePath}\n--- a/${filePath}\n+++ b/${filePath}\n@@ -1,3 +1,4 @@\n // File: ${filePath}\n+// Modified in ${contextLabel}\n export const updated = true;`;
 
     const matchingChange = this.workingTreeChanges.find((f) => f.path === filePath);
+    if (options?.scope === 'staged' && matchingChange && !matchingChange.staged) {
+      return ok({
+        filePath,
+        oldPath: null,
+        status: matchingChange.status,
+        isBinary: false,
+        hunks: [],
+        additions: 0,
+        deletions: 0,
+      });
+    }
     return ok(parseGitDiff(filePath, rawDiff, matchingChange?.status ?? 'modified'));
   }
 
@@ -583,6 +599,87 @@ export class DemoRepositoryAdapter implements GitRepositoryPort {
         finished: true,
       });
     }
+  }
+
+  async createShelf(
+    _repoPath: string,
+    input: CreateShelfInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const pathSet = input.paths ? new Set(input.paths) : null;
+    const filesToShelve = this.workingTreeChanges.filter((f) => {
+      if (!input.includeUntracked && f.status === 'untracked') return false;
+      return pathSet ? pathSet.has(f.path) : true;
+    });
+
+    if (filesToShelve.length === 0) {
+      return err(validationError('No local changes to shelve'));
+    }
+
+    const newEntry: ShelfEntry = {
+      id: `shelf-${this.shelfCounter++}`,
+      name: input.name,
+      branchName: this.repoInfo.currentBranch ?? 'HEAD',
+      createdAt: new Date().toISOString(),
+      files: filesToShelve.map((f) => ({ ...f })),
+    };
+
+    const shelvedPaths = new Set(filesToShelve.map((f) => f.path));
+    this.shelfEntries = [newEntry, ...this.shelfEntries];
+    this.workingTreeChanges = this.workingTreeChanges.filter((f) => !shelvedPaths.has(f.path));
+
+    return ok({ summary: `Shelved "${input.name}"` });
+  }
+
+  async applyShelf(
+    _repoPath: string,
+    input: ApplyShelfInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const entry = this.shelfEntries.find((s) => s.id === input.shelfId);
+    if (!entry) {
+      return err(validationError(`Shelf entry not found: ${input.shelfId}`));
+    }
+
+    const existingPaths = new Set(this.workingTreeChanges.map((f) => f.path));
+    const restored = entry.files.filter((f) => !existingPaths.has(f.path));
+    this.workingTreeChanges = [...this.workingTreeChanges, ...restored];
+
+    if (input.pop) {
+      this.shelfEntries = this.shelfEntries.filter((s) => s.id !== input.shelfId);
+    }
+
+    return ok({
+      summary: input.pop ? `Popped ${entry.name}` : `Applied ${entry.name}`,
+    });
+  }
+
+  async dropShelf(
+    _repoPath: string,
+    input: DropShelfInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const exists = this.shelfEntries.some((s) => s.id === input.shelfId);
+    if (!exists) {
+      return err(validationError(`Shelf entry not found: ${input.shelfId}`));
+    }
+    this.shelfEntries = this.shelfEntries.filter((s) => s.id !== input.shelfId);
+    return ok({ summary: `Dropped ${input.shelfId}` });
+  }
+
+  async applyPatch(
+    _repoPath: string,
+    input: ApplyPatchInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    this.workingTreeChanges = this.workingTreeChanges.map((f) => {
+      if (f.path !== input.filePath) return f;
+      if (input.cached && !input.reverse) {
+        return { ...f, staged: true };
+      }
+      if (input.cached && input.reverse) {
+        return { ...f, staged: false, unstaged: true };
+      }
+      return f;
+    });
+    const verb = input.reverse ? (input.cached ? 'Unstaged' : 'Reverted') : 'Staged';
+    return ok({ summary: `${verb} changes in ${input.filePath}` });
   }
 
   private nextDemoHash(): string {

@@ -83,20 +83,32 @@ export class GitCliRunner {
     options: GitRunOptions,
     onProgressLine?: (line: string) => void,
   ): Promise<Result<GitCommandOutput, AppError>> {
+    return this.runSpawnWithFallback(args, options, {
+      ...(onProgressLine ? { onProgressLine } : {}),
+    });
+  }
+
+  async runWithStdin(
+    args: readonly string[],
+    options: GitRunOptions,
+    stdin: string,
+  ): Promise<Result<GitCommandOutput, AppError>> {
+    return this.runSpawnWithFallback(args, options, { stdin });
+  }
+
+  private async runSpawnWithFallback(
+    args: readonly string[],
+    options: GitRunOptions,
+    io: { readonly onProgressLine?: (line: string) => void; readonly stdin?: string },
+  ): Promise<Result<GitCommandOutput, AppError>> {
     const fullArgs = buildGitArgs(args);
 
-    const firstAttempt = await this.spawnOnce(
-      this.resolvedExecutable,
-      args,
-      fullArgs,
-      options,
-      onProgressLine,
-    );
+    const firstAttempt = await this.spawnOnce(this.resolvedExecutable, args, fullArgs, options, io);
     if (firstAttempt.enoent && process.platform === 'win32') {
       const discovered = await this.discoverWindowsGit();
       if (discovered) {
         this.resolvedExecutable = discovered;
-        const retry = await this.spawnOnce(discovered, args, fullArgs, options, onProgressLine);
+        const retry = await this.spawnOnce(discovered, args, fullArgs, options, io);
         return retry.result;
       }
     }
@@ -108,7 +120,7 @@ export class GitCliRunner {
     rawArgs: readonly string[],
     fullArgs: readonly string[],
     options: GitRunOptions,
-    onProgressLine?: (line: string) => void,
+    io: { readonly onProgressLine?: (line: string) => void; readonly stdin?: string },
   ): Promise<{ enoent: boolean; result: Result<GitCommandOutput, AppError> }> {
     return new Promise((resolvePromise) => {
       const child = spawn(executable, [...fullArgs], {
@@ -143,12 +155,12 @@ export class GitCliRunner {
 
       child.stderr?.on('data', (chunk: string) => {
         stderr += chunk;
-        if (!onProgressLine) return;
+        if (!io.onProgressLine) return;
         const parts = (remainder + chunk).split(/[\r\n]+/);
         remainder = parts.pop() ?? '';
         for (const part of parts) {
           if (part.trim().length > 0) {
-            onProgressLine(part);
+            io.onProgressLine(part);
           }
         }
       });
@@ -158,8 +170,8 @@ export class GitCliRunner {
       });
 
       child.on('close', (exitCode) => {
-        if (onProgressLine && remainder.trim().length > 0) {
-          onProgressLine(remainder);
+        if (io.onProgressLine && remainder.trim().length > 0) {
+          io.onProgressLine(remainder);
         }
         if (exitCode === 0 || (exitCode !== null && options.allowExitCodes?.includes(exitCode))) {
           finish(false, ok({ stdout, stderr }));
@@ -167,6 +179,12 @@ export class GitCliRunner {
         }
         finish(false, this.mapExecError(rawArgs, { code: exitCode ?? 1, stdout, stderr }, options));
       });
+
+      if (io.stdin !== undefined) {
+        child.stdin?.end(io.stdin, 'utf8');
+      } else {
+        child.stdin?.end();
+      }
     });
   }
 

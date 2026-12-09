@@ -184,6 +184,16 @@ function installMockBridge(): GitAnvilApi & {
     moveFileToChangelist: vi.fn(),
     setActiveChangelist: vi.fn(),
     deleteChangelist: vi.fn(),
+    createShelf: vi
+      .fn()
+      .mockResolvedValue(ok({ summary: 'Shelved changes', snapshot: sampleSnapshot })),
+    applyShelf: vi
+      .fn()
+      .mockResolvedValue(ok({ summary: 'Applied shelf', snapshot: sampleSnapshot })),
+    dropShelf: vi
+      .fn()
+      .mockResolvedValue(ok({ summary: 'Dropped shelf', snapshot: sampleSnapshot })),
+    applyHunk: vi.fn().mockResolvedValue(ok({ summary: 'Staged hunk', snapshot: sampleSnapshot })),
   };
 
   window.gitAnvil = api;

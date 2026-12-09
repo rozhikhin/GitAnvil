@@ -119,4 +119,57 @@ describe('DiffViewer', () => {
     rerender(<DiffViewer diff={diff2} mode="unified" onModeChange={vi.fn()} />);
     expect(screen.getByText('1/2')).toBeInTheDocument();
   });
+
+  it('supports Unstaged/Staged scope toggling, whole-hunk actions, and line-level partial selection', async () => {
+    const user = userEvent.setup();
+    const onDiffScopeChange = vi.fn();
+    const onStageHunk = vi.fn();
+    const onUnstageHunk = vi.fn();
+    const onRevertHunk = vi.fn();
+
+    const { rerender } = render(
+      <DiffViewer
+        diff={sampleDiff}
+        mode="unified"
+        diffScope="unstaged"
+        onModeChange={vi.fn()}
+        onDiffScopeChange={onDiffScopeChange}
+        onStageHunk={onStageHunk}
+        onUnstageHunk={onUnstageHunk}
+        onRevertHunk={onRevertHunk}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Staged' }));
+    expect(onDiffScopeChange).toHaveBeenCalledWith('staged');
+
+    // Stage whole hunk when no lines selected
+    await user.click(screen.getByRole('button', { name: 'Stage Hunk' }));
+    expect(onStageHunk).toHaveBeenCalledWith(0, undefined);
+
+    // Select a specific line checkbox -> button label switches to Stage Selected (1)
+    const lineCheckboxes = screen.getAllByRole('checkbox', { name: /Select diff line/i });
+    await user.click(lineCheckboxes[1]!);
+    await user.click(screen.getByRole('button', { name: 'Stage Selected (1)' }));
+    expect(onStageHunk).toHaveBeenLastCalledWith(0, [2]);
+
+    await user.click(screen.getByRole('button', { name: 'Revert Selected (1)' }));
+    expect(onRevertHunk).toHaveBeenCalledWith(0, [2]);
+
+    // Switch to staged scope -> shows Unstage Hunk
+    rerender(
+      <DiffViewer
+        diff={sampleDiff}
+        mode="unified"
+        diffScope="staged"
+        onModeChange={vi.fn()}
+        onDiffScopeChange={onDiffScopeChange}
+        onStageHunk={onStageHunk}
+        onUnstageHunk={onUnstageHunk}
+        onRevertHunk={onRevertHunk}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Unstage Hunk' }));
+    expect(onUnstageHunk).toHaveBeenCalledWith(0, undefined);
+  });
 });
