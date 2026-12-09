@@ -10,6 +10,8 @@ import {
   CheckoutRequestSchema,
   CherryPickRequestSchema,
   CloseTabRequestSchema,
+  CommitFilterSchema,
+  CommitLogPageResultSchema,
   CommitRequestSchema,
   ConflictFileDetailsSchema,
   ConflictKindSchema,
@@ -18,6 +20,7 @@ import {
   CreateBranchRequestSchema,
   CreateChangelistRequestSchema,
   CreateShelfRequestSchema,
+  DagLayoutCursorSchema,
   DeleteBranchRequestSchema,
   DeleteChangelistRequestSchema,
   DiffScopeSchema,
@@ -27,6 +30,7 @@ import {
   FileBlameResultSchema,
   FileHistoryResultSchema,
   GetCommitDetailsRequestSchema,
+  GetCommitLogPageRequestSchema,
   GetConflictDetailsRequestSchema,
   GetFileBlameRequestSchema,
   GetFileDiffRequestSchema,
@@ -58,6 +62,7 @@ import {
   SubmoduleInfoSchema,
   TabMutationResultSchema,
   UpdateSubmoduleRequestSchema,
+  WorkspaceSnapshotSchema,
   WorkspaceTabSchema,
   WorktreeInfoSchema,
 } from '@shared/ipc/schemas';
@@ -781,5 +786,79 @@ describe('IPC Channels & Zod Schemas', () => {
         snapshot: sampleSnapshot,
       }).success,
     ).toBe(false);
+  });
+
+  it('validates high-scale paginated commit log schemas and snapshot pagination fields', () => {
+    expect(
+      CommitFilterSchema.safeParse({
+        query: 'dag',
+        skip: 500,
+        limit: 5000,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      CommitFilterSchema.safeParse({
+        skip: -1,
+        limit: 500,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      CommitFilterSchema.safeParse({
+        limit: 5001,
+      }).success,
+    ).toBe(false);
+
+    const cursor = {
+      lanes: [{ expectedHash: 'aaaa1111', colorIndex: 0 }, null],
+      nextColor: 2,
+      maxLanes: 2,
+    };
+    expect(DagLayoutCursorSchema.safeParse(cursor).success).toBe(true);
+
+    expect(
+      GetCommitLogPageRequestSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+        filter: { skip: 200, limit: 500 },
+        cursor,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      CommitLogPageResultSchema.safeParse({
+        rows: [],
+        maxLanes: 2,
+        hasMore: false,
+        nextSkip: 200,
+        cursor: null,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      WorkspaceSnapshotSchema.safeParse({
+        repository: {
+          id: 'demo-gitanvil',
+          name: 'GitAnvil Demo',
+          path: 'demo://gitanvil',
+          isDemo: true,
+          currentBranch: 'main',
+          headCommitHash: 'aaaa1111',
+          isDetachedHead: false,
+          ahead: 0,
+          behind: 0,
+        },
+        branches: [],
+        tags: [],
+        commitGraph: [],
+        maxGraphLanes: 1,
+        changelists: [],
+        shelfEntries: [],
+        totalChangesCount: 0,
+        hasMoreCommits: true,
+        nextCommitSkip: 200,
+        dagCursor: cursor,
+      }).success,
+    ).toBe(true);
   });
 });

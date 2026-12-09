@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { CommitGraphRowDto } from '@shared/ipc/schemas';
 
 const LANE_COLORS = [
@@ -22,7 +23,11 @@ interface CommitGraphSvgProps {
   rowHeight?: number;
 }
 
-export function CommitGraphSvg({ row, maxLanes, rowHeight = 28 }: CommitGraphSvgProps) {
+export const CommitGraphSvg = memo(function CommitGraphSvg({
+  row,
+  maxLanes,
+  rowHeight = 28,
+}: CommitGraphSvgProps) {
   const width = Math.max(28, PADDING_LEFT * 2 + Math.max(1, maxLanes - 1) * LANE_SPACING);
   const cy = rowHeight / 2;
   const cx = PADDING_LEFT + row.lane * LANE_SPACING;
@@ -115,4 +120,4 @@ export function CommitGraphSvg({ row, maxLanes, rowHeight = 28 }: CommitGraphSvg
       />
     </svg>
   );
-}
+});

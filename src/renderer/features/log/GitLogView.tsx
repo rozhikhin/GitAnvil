@@ -31,6 +31,9 @@ interface GitLogViewProps {
   selectedDiffFile: string | null;
   activeDiff: FileDiffDto | null;
   diffViewMode: DiffViewMode;
+  hasMore?: boolean;
+  loadingMore?: boolean;
+  onLoadMore?: () => void;
   onFilterChange: (patch: Partial<CommitFilterDto>) => void;
   onSelectCommit: (hash: string) => void;
   onSelectCommitFile: (filePath: string, commitHash: string) => void;
@@ -63,6 +66,9 @@ export function GitLogView({
   selectedDiffFile,
   activeDiff,
   diffViewMode,
+  hasMore = false,
+  loadingMore = false,
+  onLoadMore,
   onFilterChange,
   onSelectCommit,
   onSelectCommitFile,
@@ -88,6 +94,7 @@ export function GitLogView({
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const pendingFocusHashRef = useRef<string | null>(null);
+  const lastAutoRequestedCountRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!contextMenu) return;
@@ -146,6 +153,25 @@ export function GitLogView({
         cb(rect);
       }),
   });
+
+  const virtualItems = rowVirtualizer.getVirtualItems();
+  const lastVirtualIndex = virtualItems[virtualItems.length - 1]?.index ?? -1;
+
+  useEffect(() => {
+    if (!hasMore) {
+      lastAutoRequestedCountRef.current = null;
+    }
+  }, [hasMore]);
+
+  useEffect(() => {
+    if (!hasMore || loadingMore || !onLoadMore || rows.length === 0 || lastVirtualIndex < 0) {
+      return;
+    }
+    if (lastVirtualIndex >= rows.length - 40 && lastAutoRequestedCountRef.current !== rows.length) {
+      lastAutoRequestedCountRef.current = rows.length;
+      onLoadMore();
+    }
+  }, [hasMore, loadingMore, onLoadMore, rows.length, lastVirtualIndex]);
 
   useEffect(() => {
     if (!pendingFocusHashRef.current) return;
@@ -278,7 +304,7 @@ export function GitLogView({
                     width: '100%',
                   }}
                 >
-                  {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+                  {virtualItems.map((virtualRow) => {
                     const row = rows[virtualRow.index]!;
                     const isSelected = row.commit.hash === selectedCommitHash;
                     return (
@@ -393,6 +419,37 @@ export function GitLogView({
             </>
           )}
         </div>
+
+        {(rows.length > 0 || loadingMore) && (
+          <div
+            className="flex h-7 shrink-0 items-center justify-between border-t px-3 text-[11px]"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <span>
+              {rows.length.toLocaleString()}
+              {hasMore ? '+' : ''} commits
+            </span>
+            {loadingMore ? (
+              <span>Loading more commits...</span>
+            ) : hasMore && onLoadMore ? (
+              <button
+                type="button"
+                onClick={onLoadMore}
+                className="rounded border px-2 py-0.5 text-[11px] hover:bg-[var(--bg-hover)]"
+                style={{
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                Load more commits
+              </button>
+            ) : null}
+          </div>
+        )}
       </section>
 
       <SplitHandle

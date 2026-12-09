@@ -28,5 +28,6 @@ export interface CommitFilter {
   readonly query?: string;
   readonly branch?: string;
   readonly author?: string;
+  readonly skip?: number;
   readonly limit?: number;
 }

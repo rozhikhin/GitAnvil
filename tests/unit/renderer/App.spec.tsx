@@ -144,6 +144,15 @@ function installMockBridge(): GitAnvilApi & {
     switchToDemo: vi.fn().mockResolvedValue(ok(sampleSnapshot)),
     setTheme: vi.fn().mockImplementation(({ theme }) => Promise.resolve(ok(theme))),
     getSnapshot: vi.fn().mockResolvedValue(ok(sampleSnapshot)),
+    getCommitLogPage: vi.fn().mockResolvedValue(
+      ok({
+        rows: [],
+        maxLanes: 1,
+        hasMore: false,
+        nextSkip: 1,
+        cursor: null,
+      }),
+    ),
     getCommitDetails: vi.fn().mockResolvedValue(
       ok({
         commit: sampleSnapshot.commitGraph[0]!.commit,
@@ -984,5 +993,146 @@ describe('App Workbench', () => {
         'true',
       );
     });
+  });
+
+  it('appends paginated commits in GitLogView and discards stale pages on filter changes', async () => {
+    const user = userEvent.setup();
+    const api = installMockBridge();
+
+    const pagedSnapshot: WorkspaceSnapshotDto = {
+      ...sampleSnapshot,
+      hasMoreCommits: true,
+      nextCommitSkip: 1,
+      dagCursor: {
+        lanes: [{ expectedHash: '00009999', colorIndex: 0 }],
+        nextColor: 1,
+        maxLanes: 1,
+      },
+    };
+
+    vi.mocked(api.getInitialState).mockResolvedValueOnce(
+      ok({
+        appVersion: '0.3.0',
+        theme: 'dark',
+        activeRepoPath: 'demo://gitanvil',
+        openTabs: [{ path: 'demo://gitanvil', name: 'GitAnvil Demo', isDemo: true }],
+        recentRepositories: [],
+        snapshot: pagedSnapshot,
+      }),
+    );
+
+    let resolvePage2!: (value: Awaited<ReturnType<GitAnvilApi['getCommitLogPage']>>) => void;
+    const page2Promise = new Promise<Awaited<ReturnType<GitAnvilApi['getCommitLogPage']>>>(
+      (resolve) => {
+        resolvePage2 = resolve;
+      },
+    );
+    let resolveStalePage!: (value: Awaited<ReturnType<GitAnvilApi['getCommitLogPage']>>) => void;
+    const stalePagePromise = new Promise<Awaited<ReturnType<GitAnvilApi['getCommitLogPage']>>>(
+      (resolve) => {
+        resolveStalePage = resolve;
+      },
+    );
+    vi.mocked(api.getCommitLogPage)
+      .mockImplementationOnce(() => page2Promise)
+      .mockImplementationOnce(() => stalePagePromise);
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(api.getCommitLogPage).toHaveBeenCalledWith({
+        repoPath: 'demo://gitanvil',
+        filter: { skip: 1, limit: 500 },
+        cursor: pagedSnapshot.dagCursor,
+      });
+    });
+
+    await act(async () => {
+      resolvePage2(
+        ok({
+          rows: [
+            {
+              commit: {
+                hash: '00009999',
+                shortHash: '0000999',
+                parentHashes: [],
+                authorName: 'Alex Mercer',
+                authorEmail: 'alex@gitanvil.dev',
+                authoredAt: '2026-12-08T10:00:00Z',
+                subject: 'chore: older paged commit',
+                body: '',
+                refs: [],
+              },
+              lane: 0,
+              colorIndex: 0,
+              hasIncomingEdge: true,
+              activeLanes: [],
+              passThroughLanes: [],
+              convergedFromLanes: [],
+              convergedFromSlots: [],
+              edgesToParents: [],
+            },
+          ],
+          maxLanes: 1,
+          hasMore: true,
+          nextSkip: 2,
+          cursor: null,
+        }),
+      );
+      await page2Promise;
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('chore: older paged commit')).toBeInTheDocument();
+      expect(screen.getByText('2+ commits')).toBeInTheDocument();
+      expect(api.getCommitLogPage).toHaveBeenCalledTimes(2);
+    });
+
+    // Change commit filter while page 3 (stalePagePromise) is in flight -> stale response must be ignored
+    await user.type(screen.getByLabelText('Search commits'), 'seeded');
+
+    await waitFor(() => {
+      expect(api.getSnapshot).toHaveBeenCalledWith({
+        repoPath: 'demo://gitanvil',
+        filter: { query: 'seeded' },
+      });
+    });
+
+    await act(async () => {
+      resolveStalePage(
+        ok({
+          rows: [
+            {
+              commit: {
+                hash: 'deadbeef',
+                shortHash: 'deadbee',
+                parentHashes: [],
+                authorName: 'Stale',
+                authorEmail: 'stale@gitanvil.dev',
+                authoredAt: '2026-12-01T10:00:00Z',
+                subject: 'stale commit should not appear',
+                body: '',
+                refs: [],
+              },
+              lane: 0,
+              colorIndex: 0,
+              hasIncomingEdge: true,
+              activeLanes: [],
+              passThroughLanes: [],
+              convergedFromLanes: [],
+              convergedFromSlots: [],
+              edgesToParents: [],
+            },
+          ],
+          maxLanes: 1,
+          hasMore: false,
+          nextSkip: 3,
+          cursor: null,
+        }),
+      );
+      await stalePagePromise;
+    });
+
+    expect(screen.queryByText('stale commit should not appear')).not.toBeInTheDocument();
   });
 });

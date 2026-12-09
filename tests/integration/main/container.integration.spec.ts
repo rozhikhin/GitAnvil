@@ -417,4 +417,40 @@ describe('Main Composition Root (createAppContainer)', () => {
       expect(closeLastLocal.value.snapshot?.repository.isDemo).toBe(true);
     }
   });
+
+  it('loads paginated commit log pages with cursor continuation through createAppContainer', async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'gitanvil-container-pages-'));
+    cleanups.push(() => rm(tempDir, { recursive: true, force: true }));
+
+    const repo = await createTempGitRepo();
+    cleanups.push(repo.cleanup);
+
+    for (let i = 1; i <= 4; i++) {
+      await repo.writeRepoFile(`p-${i}.txt`, `p-${i}\n`);
+      await repo.runGit(['add', `p-${i}.txt`]);
+      await repo.runGit(['commit', '-m', `feat: page commit ${i}`]);
+    }
+
+    const container = createAppContainer(join(tempDir, 'workspace.json'), '0.3.0');
+    const snapRes = await container.getSnapshot(repo.path, { limit: 2 });
+    expect(isOk(snapRes)).toBe(true);
+    if (!isOk(snapRes)) return;
+
+    expect(snapRes.value.commitGraph).toHaveLength(2);
+    expect(snapRes.value.hasMoreCommits).toBe(true);
+    expect(snapRes.value.nextCommitSkip).toBe(2);
+    expect(snapRes.value.dagCursor).not.toBeNull();
+
+    const page2 = await container.getCommitLogPage({
+      repoPath: repo.path,
+      filter: { skip: snapRes.value.nextCommitSkip, limit: 2 },
+      cursor: snapRes.value.dagCursor,
+    });
+    expect(isOk(page2)).toBe(true);
+    if (!isOk(page2)) return;
+
+    expect(page2.value.rows).toHaveLength(2);
+    expect(page2.value.rows[0]?.hasIncomingEdge).toBe(true);
+    expect(page2.value.nextSkip).toBe(4);
+  });
 });

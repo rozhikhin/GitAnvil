@@ -12,6 +12,7 @@ const api: GitAnvilApi = {
   switchToDemo: () => ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_SWITCH_TO_DEMO),
   setTheme: (req) => ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_SET_THEME, req),
   getSnapshot: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_GET_SNAPSHOT, req),
+  getCommitLogPage: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_GET_COMMIT_LOG_PAGE, req),
   getCommitDetails: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_GET_COMMIT_DETAILS, req),
   getFileDiff: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_GET_FILE_DIFF, req),
   getFileHistory: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_GET_FILE_HISTORY, req),

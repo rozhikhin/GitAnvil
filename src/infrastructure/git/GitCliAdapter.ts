@@ -165,7 +165,12 @@ export class GitCliAdapter implements GitRepositoryPort {
     }
 
     const limit = filter?.limit ?? 200;
+    const skip = Math.max(0, filter?.skip ?? 0);
     const args = ['log', `--max-count=${limit}`, '--date-order', `--format=${GIT_LOG_FORMAT}`];
+
+    if (skip > 0) {
+      args.push(`--skip=${skip}`);
+    }
 
     if (filter?.branch && filter.branch.trim().length > 0) {
       args.push(filter.branch.trim());
@@ -181,17 +186,20 @@ export class GitCliAdapter implements GitRepositoryPort {
       args.push('--regexp-ignore-case', `--grep=${filter.query.trim()}`);
     }
 
-    const res = await this.runner.run(args, { cwd: repoPath });
+    const res = await this.runner.run(args, {
+      cwd: repoPath,
+      maxBufferBytes: 32 * 1024 * 1024,
+    });
     if (isErr(res)) return res;
 
     let commits = parseGitLog(res.value.stdout);
-    if (filter?.query && filter.query.trim().length > 0) {
+    if (skip === 0 && filter?.query && filter.query.trim().length > 0) {
       const q = filter.query.trim().toLowerCase();
       // Also match short/full hash or author if grep missed it
       if (commits.length === 0) {
         const fallbackRes = await this.runner.run(
           ['log', `--max-count=${limit}`, '--date-order', `--format=${GIT_LOG_FORMAT}`, '--all'],
-          { cwd: repoPath },
+          { cwd: repoPath, maxBufferBytes: 32 * 1024 * 1024 },
         );
         if (!isErr(fallbackRes)) {
           commits = parseGitLog(fallbackRes.value.stdout).filter(

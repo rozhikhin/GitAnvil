@@ -5,10 +5,12 @@ import {
   ChangelistManager,
   type Changelist,
 } from '@core/changes/domain/aggregates/ChangelistManager';
+import { DEFAULT_COMMIT_LOG_PAGE_SIZE } from '@core/history/application/GetCommitLogUseCase';
 import type { CommitFilter } from '@core/history/domain/entities/Commit';
 import {
   DagLayoutService,
   type CommitGraphRow,
+  type DagLayoutCursor,
 } from '@core/history/domain/services/DagLayoutService';
 import type { AppError } from '@shared/kernel/errors';
 import { isErr, ok, type Result } from '@shared/kernel/result';
@@ -26,6 +28,9 @@ export interface WorkspaceSnapshot {
   readonly changelists: readonly Changelist[];
   readonly shelfEntries: readonly ShelfEntry[];
   readonly totalChangesCount: number;
+  readonly hasMoreCommits: boolean;
+  readonly nextCommitSkip: number;
+  readonly dagCursor: DagLayoutCursor | null;
 }
 
 export class GetWorkspaceSnapshotUseCase {
@@ -51,12 +56,20 @@ export class GetWorkspaceSnapshotUseCase {
       return validRes;
     }
 
+    const limit = Math.max(1, Math.min(5000, filter?.limit ?? DEFAULT_COMMIT_LOG_PAGE_SIZE));
+    const skip = Math.max(0, filter?.skip ?? 0);
+    const probeFilter: CommitFilter = {
+      ...filter,
+      skip,
+      limit: limit + 1,
+    };
+
     const [infoRes, branchesRes, tagsRes, logRes, changesRes, shelfRes, persistedChangelists] =
       await Promise.all([
         this.gitRepository.getRepositoryInfo(repoPath),
         this.gitRepository.getBranches(repoPath),
         this.gitRepository.getTags(repoPath),
-        this.gitRepository.getCommitLog(repoPath, filter),
+        this.gitRepository.getCommitLog(repoPath, probeFilter),
         this.gitRepository.getWorkingTreeChanges(repoPath),
         this.gitRepository.getShelfEntries(repoPath),
         this.workspaceStore.getChangelistState(repoPath),
@@ -69,7 +82,16 @@ export class GetWorkspaceSnapshotUseCase {
     if (isErr(changesRes)) return changesRes;
     if (isErr(shelfRes)) return shelfRes;
 
-    const dag = this.dagLayoutService.compute(logRes.value);
+    const rawCommits = logRes.value;
+    const hasMoreCommits = rawCommits.length > limit;
+    const pageCommits = hasMoreCommits ? rawCommits.slice(0, limit) : rawCommits;
+    const isTextOrAuthorFiltered = Boolean(filter?.query?.trim() || filter?.author?.trim());
+
+    const dag = this.dagLayoutService.computePage(pageCommits, {
+      cursor: null,
+      hasMore: hasMoreCommits,
+      restrictToKnownHashes: isTextOrAuthorFiltered || !hasMoreCommits,
+    });
     const changelistManager = ChangelistManager.restore(persistedChangelists);
     changelistManager.reconcileWithWorkingTree(changesRes.value);
     await this.workspaceStore.saveChangelistState(repoPath, changelistManager.serialize());
@@ -83,6 +105,9 @@ export class GetWorkspaceSnapshotUseCase {
       changelists: changelistManager.list(),
       shelfEntries: shelfRes.value,
       totalChangesCount: changesRes.value.length,
+      hasMoreCommits,
+      nextCommitSkip: skip + pageCommits.length,
+      dagCursor: dag.cursor,
     });
   }
 }

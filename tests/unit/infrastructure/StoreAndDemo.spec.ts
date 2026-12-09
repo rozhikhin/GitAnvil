@@ -526,4 +526,18 @@ describe('DemoRepositoryAdapter', () => {
     expect(mainBranches.value.find((b) => b.isHead)?.name).toBe('feature/dag-renderer');
     expect(wtBranches.value.find((b) => b.isHead)?.name).toBe('release/0.2');
   });
+
+  it('paginates Demo commit log cleanly with skip and limit without duplicates', async () => {
+    const adapter = new DemoRepositoryAdapter();
+    const all = await adapter.getCommitLog('demo://gitanvil', { limit: 100 });
+    const page1 = await adapter.getCommitLog('demo://gitanvil', { skip: 0, limit: 5 });
+    const page2 = await adapter.getCommitLog('demo://gitanvil', { skip: 5, limit: 5 });
+    const page3 = await adapter.getCommitLog('demo://gitanvil', { skip: 10, limit: 50 });
+
+    expect(isOk(all) && isOk(page1) && isOk(page2) && isOk(page3)).toBe(true);
+    if (!isOk(all) || !isOk(page1) || !isOk(page2) || !isOk(page3)) return;
+
+    const combined = [...page1.value, ...page2.value, ...page3.value];
+    expect(combined.map((c) => c.hash)).toEqual(all.value.map((c) => c.hash));
+  });
 });

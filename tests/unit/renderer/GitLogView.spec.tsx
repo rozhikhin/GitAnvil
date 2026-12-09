@@ -200,4 +200,59 @@ describe('GitLogView', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Cherry-Pick Commit' }));
     expect(onCherryPickCommit).toHaveBeenCalledWith('bbbb2222cccc3333');
   });
+
+  it('auto-triggers near-bottom pagination once per loaded size and supports manual Load more commits fallback', async () => {
+    const user = userEvent.setup();
+    const onLoadMore = vi.fn();
+
+    const { rerender } = render(
+      <GitLogView
+        rows={rows}
+        maxGraphLanes={1}
+        filter={{}}
+        selectedCommitHash="aaaa1111bbbb2222"
+        commitDetails={details}
+        selectedDiffFile={null}
+        activeDiff={null}
+        diffViewMode="unified"
+        hasMore={true}
+        loadingMore={false}
+        onLoadMore={onLoadMore}
+        onFilterChange={vi.fn()}
+        onSelectCommit={vi.fn()}
+        onSelectCommitFile={vi.fn()}
+        onDiffModeChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('3+ commits')).toBeInTheDocument();
+    await vi.waitFor(() => {
+      expect(onLoadMore).toHaveBeenCalledTimes(1);
+    });
+
+    const loadMoreBtn = screen.getByRole('button', { name: 'Load more commits' });
+    await user.click(loadMoreBtn);
+    expect(onLoadMore).toHaveBeenCalledTimes(2);
+
+    rerender(
+      <GitLogView
+        rows={rows}
+        maxGraphLanes={1}
+        filter={{}}
+        selectedCommitHash="aaaa1111bbbb2222"
+        commitDetails={details}
+        selectedDiffFile={null}
+        activeDiff={null}
+        diffViewMode="unified"
+        hasMore={true}
+        loadingMore={true}
+        onLoadMore={onLoadMore}
+        onFilterChange={vi.fn()}
+        onSelectCommit={vi.fn()}
+        onSelectCommitFile={vi.fn()}
+        onDiffModeChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Loading more commits...')).toBeInTheDocument();
+  });
 });
