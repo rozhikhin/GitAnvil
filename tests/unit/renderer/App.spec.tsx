@@ -174,6 +174,29 @@ function installMockBridge(): GitAnvilApi & {
     continueOperation: vi
       .fn()
       .mockResolvedValue(ok({ summary: 'Continued merge', snapshot: sampleSnapshot })),
+    skipOperation: vi
+      .fn()
+      .mockResolvedValue(ok({ summary: 'Skipped rebase commit', snapshot: sampleSnapshot })),
+    getInteractiveRebasePlan: vi.fn().mockResolvedValue(
+      ok({
+        baseCommit: null,
+        branchName: 'main',
+        entries: [
+          {
+            hash: 'aaaa1111',
+            shortHash: 'aaaa111',
+            subject: 'feat: initial seeded commit',
+            body: '',
+            authorName: 'Alex Mercer',
+            authoredAt: '2026-12-09T12:00:00Z',
+            action: 'pick',
+          },
+        ],
+      }),
+    ),
+    executeInteractiveRebase: vi
+      .fn()
+      .mockResolvedValue(ok({ summary: 'Completed interactive rebase', snapshot: sampleSnapshot })),
     getConflictDetails: vi.fn().mockResolvedValue(
       ok({
         filePath: 'src/App.tsx',
@@ -245,6 +268,9 @@ describe('App Workbench', () => {
       conflictFilePath: null,
       conflictDetails: null,
       conflictLoading: false,
+      rebaseModalOpen: false,
+      rebasePlan: null,
+      rebaseLoading: false,
       error: null,
       errorCode: null,
       activeTool: 'log',
@@ -491,6 +517,49 @@ describe('App Workbench', () => {
       filePath: 'src/App.tsx',
       resolutionMode: 'content',
       resolvedContent: 'ours',
+    });
+  });
+
+  it('opens InteractiveRebaseModal from CommitDetailsPane and exposes Skip rebase in banner', async () => {
+    const user = userEvent.setup();
+    const api = installMockBridge();
+
+    const rebaseSnapshot: WorkspaceSnapshotDto = {
+      ...sampleSnapshot,
+      repository: {
+        ...sampleSnapshot.repository,
+        activeOperation: 'rebase',
+      },
+    };
+    vi.mocked(api.getInitialState).mockResolvedValueOnce(
+      ok({
+        appVersion: '0.2.0',
+        theme: 'dark',
+        activeRepoPath: 'demo://gitanvil',
+        recentRepositories: [],
+        snapshot: rebaseSnapshot,
+      }),
+    );
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Skip rebase' })).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole('button', { name: 'Skip rebase' }));
+    expect(api.skipOperation).toHaveBeenCalledWith({
+      repoPath: 'demo://gitanvil',
+      operation: 'rebase',
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: 'Interactive rebase from commit' }),
+      ).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole('button', { name: 'Interactive rebase from commit' }));
+    await waitFor(() => {
+      expect(screen.getByRole('dialog', { name: 'Interactive Rebase' })).toBeInTheDocument();
     });
   });
 });

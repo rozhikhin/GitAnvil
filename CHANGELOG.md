@@ -4,6 +4,12 @@ All notable changes to **GitAnvil** are documented in this file following [Keep 
 
 ## [Unreleased] — Phase 3 (Advanced Git Workflows)
 
+### Added (`009-interactive-rebase`)
+
+- **Shared IPC & Pure DDD Core**: Added `git:skipOperation`, `git:rebase:getPlan`, and `git:rebase:executeInteractive` channels and Zod schemas, `InteractiveRebaseService` (plan validation, newline-safe todo serialization, ordered `GIT_EDITOR` message queue), `InteractiveRebaseUseCase`, and `IntegrateBranchUseCase.skipOperation`.
+- **Git CLI & Demo**: Extended `GitCliRunner` with scoped `env` overrides, implemented safe file-backed `GIT_SEQUENCE_EDITOR`/`GIT_EDITOR` helper scripts (`ELECTRON_RUN_AS_NODE=1`, zero user-input shell interpolation) and `--skip` across `GitCliAdapter` and `DemoRepositoryAdapter`.
+- **Workbench UI**: Added `InteractiveRebaseModal` (Move Up/Down reordering, `pick`/`reword`/`edit`/`squash`/`fixup`/`drop`, inline message editor, live validation) plus triggers in `GitLogView`, `CommitDetailsPane`, `BranchesPane`, `CommandPalette`, and `Skip` action in `App`'s operation banner.
+
 ### Added (`008-merge-conflict-resolver`)
 
 - **Shared IPC & Pure DDD Core**: Added `git:conflict:getDetails`, `git:conflict:resolve`, and `git:continueOperation` IPC contracts and Zod schemas, `ConflictParserService` (2-way & `diff3` marker parsing, CRLF/LF preservation, block synthesis, unresolved marker guard), `GetConflictDetailsUseCase`, `ResolveConflictUseCase`, and `IntegrateBranchUseCase.continueOperation`.

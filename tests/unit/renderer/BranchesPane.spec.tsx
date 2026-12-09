@@ -103,6 +103,7 @@ describe('BranchesPane', () => {
     const onCheckoutBranch = vi.fn();
     const onMergeBranch = vi.fn();
     const onRebaseBranch = vi.fn();
+    const onInteractiveRebaseBranch = vi.fn();
     const onRequestDeleteBranch = vi.fn();
 
     render(
@@ -115,6 +116,7 @@ describe('BranchesPane', () => {
         onCheckoutBranch={onCheckoutBranch}
         onMergeBranch={onMergeBranch}
         onRebaseBranch={onRebaseBranch}
+        onInteractiveRebaseBranch={onInteractiveRebaseBranch}
         onRequestDeleteBranch={onRequestDeleteBranch}
       />,
     );
@@ -133,8 +135,12 @@ describe('BranchesPane', () => {
     expect(onMergeBranch).toHaveBeenCalledWith(branches[1]);
 
     await user.click(screen.getByRole('button', { name: 'Actions for main' }));
-    await user.click(screen.getByRole('menuitem', { name: /Rebase .* onto main/i }));
+    await user.click(screen.getByRole('menuitem', { name: /^Rebase .* onto main$/i }));
     expect(onRebaseBranch).toHaveBeenCalledWith(branches[1]);
+
+    await user.click(screen.getByRole('button', { name: 'Actions for main' }));
+    await user.click(screen.getByRole('menuitem', { name: /Interactive Rebase onto main/i }));
+    expect(onInteractiveRebaseBranch).toHaveBeenCalledWith(branches[1]);
 
     await user.click(screen.getByRole('button', { name: 'Actions for main' }));
     await user.click(screen.getByRole('menuitem', { name: /Delete/i }));

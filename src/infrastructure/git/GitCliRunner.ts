@@ -17,6 +17,7 @@ export interface GitRunOptions {
   readonly cwd: string;
   readonly maxBufferBytes?: number;
   readonly allowExitCodes?: readonly number[];
+  readonly env?: Readonly<Record<string, string>>;
 }
 
 export function buildGitArgs(args: readonly string[]): string[] {
@@ -157,6 +158,7 @@ export class GitCliRunner {
           GIT_TERMINAL_PROMPT: '0',
           GIT_EDITOR: 'true',
           LC_ALL: 'C',
+          ...(options.env ?? {}),
         },
       });
 
@@ -228,6 +230,7 @@ export class GitCliRunner {
         GIT_TERMINAL_PROMPT: '0',
         GIT_EDITOR: 'true',
         LC_ALL: 'C',
+        ...(options.env ?? {}),
       },
     });
     return ok({ stdout, stderr });
@@ -248,6 +251,7 @@ export class GitCliRunner {
         GIT_TERMINAL_PROMPT: '0',
         GIT_EDITOR: 'true',
         LC_ALL: 'C',
+        ...(options.env ?? {}),
       },
     });
     return ok(Buffer.isBuffer(stdout) ? stdout : Buffer.from(stdout));

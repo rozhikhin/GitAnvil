@@ -33,6 +33,11 @@ export interface ContinueOperationUseCaseInput {
   readonly operation: ActiveGitOperation;
 }
 
+export interface SkipOperationUseCaseInput {
+  readonly repoPath: string;
+  readonly operation: ActiveGitOperation;
+}
+
 /**
  * Coordinates branch integration operations (merge, rebase, cherry-pick, and abort).
  */
@@ -134,6 +139,20 @@ export class IntegrateBranchUseCase {
     return executeAndRefreshSnapshot(
       input.repoPath,
       () => this.gitRepository.continueOperation(input.repoPath, input.operation),
+      this.getWorkspaceSnapshot,
+    );
+  }
+
+  async skipOperation(
+    input: SkipOperationUseCaseInput,
+  ): Promise<Result<BranchOperationOutput, AppError>> {
+    if (input.operation === 'merge') {
+      return err(validationError('Skip is only supported for rebase and cherry-pick operations'));
+    }
+
+    return executeAndRefreshSnapshot(
+      input.repoPath,
+      () => this.gitRepository.skipOperation(input.repoPath, input.operation),
       this.getWorkspaceSnapshot,
     );
   }

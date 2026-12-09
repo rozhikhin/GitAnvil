@@ -49,8 +49,10 @@ interface CommandPaletteProps {
   onMergeBranch?: (branch: BranchDto) => void;
   onRebaseBranch?: (branch: BranchDto) => void;
   onCherryPickCommit?: (commitHash: string) => void;
+  onOpenInteractiveRebase?: () => void;
   onOpenConflictResolver?: () => void;
   onContinueOperation?: (operation: ActiveGitOperationDto) => void;
+  onSkipOperation?: (operation: ActiveGitOperationDto) => void;
   onAbortOperation?: (operation: ActiveGitOperationDto) => void;
   onFetch?: () => void;
   onPull?: () => void;
@@ -78,8 +80,10 @@ export function CommandPalette({
   onMergeBranch,
   onRebaseBranch,
   onCherryPickCommit,
+  onOpenInteractiveRebase,
   onOpenConflictResolver,
   onContinueOperation,
+  onSkipOperation,
   onAbortOperation,
   onFetch,
   onPull,
@@ -216,6 +220,16 @@ export function CommandPalette({
             },
           ]
         : []),
+      ...(onOpenInteractiveRebase
+        ? [
+            {
+              id: 'git-interactive-rebase',
+              label: 'Git: Interactive Rebase...',
+              icon: <GitPullRequest size={14} />,
+              run: onOpenInteractiveRebase,
+            },
+          ]
+        : []),
       ...(conflictedCount > 0 && onOpenConflictResolver
         ? [
             {
@@ -233,6 +247,18 @@ export function CommandPalette({
               label: `Git: Continue ${activeOperation}`,
               icon: <GitPullRequest size={14} />,
               run: () => onContinueOperation(activeOperation),
+            },
+          ]
+        : []),
+      ...(activeOperation &&
+      (activeOperation === 'rebase' || activeOperation === 'cherry-pick') &&
+      onSkipOperation
+        ? [
+            {
+              id: 'git-skip-op',
+              label: `Git: Skip ${activeOperation}`,
+              icon: <GitPullRequest size={14} />,
+              run: () => onSkipOperation(activeOperation),
             },
           ]
         : []),
@@ -289,6 +315,7 @@ export function CommandPalette({
       onFetch,
       onMergeBranch,
       onOpenConflictResolver,
+      onOpenInteractiveRebase,
       onOpenLocalRepo,
       onOpenNewBranch,
       onPull,
@@ -296,6 +323,7 @@ export function CommandPalette({
       onPush,
       onRebaseBranch,
       onRefresh,
+      onSkipOperation,
       onSwitchToDemo,
       onSwitchTool,
       onToggleBranches,

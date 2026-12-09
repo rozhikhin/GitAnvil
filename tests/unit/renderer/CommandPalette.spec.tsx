@@ -137,8 +137,10 @@ describe('CommandPalette', () => {
 
   it('exposes Resolve Merge Conflicts and Continue operation commands when active', async () => {
     const user = userEvent.setup();
+    const onOpenInteractiveRebase = vi.fn();
     const onOpenConflictResolver = vi.fn();
     const onContinueOperation = vi.fn();
+    const onSkipOperation = vi.fn();
 
     render(
       <CommandPalette
@@ -153,15 +155,23 @@ describe('CommandPalette', () => {
         onOpenLocalRepo={vi.fn()}
         onSwitchToDemo={vi.fn()}
         onRefresh={vi.fn()}
+        onOpenInteractiveRebase={onOpenInteractiveRebase}
         onOpenConflictResolver={onOpenConflictResolver}
         onContinueOperation={onContinueOperation}
+        onSkipOperation={onSkipOperation}
       />,
     );
+
+    await user.click(screen.getByRole('button', { name: /Git: Interactive Rebase/i }));
+    expect(onOpenInteractiveRebase).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole('button', { name: /Git: Resolve Merge Conflicts \(2\)/i }));
     expect(onOpenConflictResolver).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole('button', { name: /Git: Continue rebase/i }));
     expect(onContinueOperation).toHaveBeenCalledWith('rebase');
+
+    await user.click(screen.getByRole('button', { name: /Git: Skip rebase/i }));
+    expect(onSkipOperation).toHaveBeenCalledWith('rebase');
   });
 });

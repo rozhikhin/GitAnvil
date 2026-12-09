@@ -19,13 +19,16 @@ import type {
   DeleteBranchRequestDto,
   DeleteChangelistRequestDto,
   DropShelfRequestDto,
+  ExecuteInteractiveRebaseRequestDto,
   FetchRequestDto,
   FileDiffDto,
   GetCommitDetailsRequestDto,
   GetConflictDetailsRequestDto,
   GetFileDiffRequestDto,
+  GetInteractiveRebasePlanRequestDto,
   GetSnapshotRequestDto,
   InitialWorkspaceStateDto,
+  InteractiveRebasePlanDto,
   MergeBranchRequestDto,
   MoveFileToChangelistRequestDto,
   OpenRepositoryRequestDto,
@@ -36,6 +39,7 @@ import type {
   ResolveConflictRequestDto,
   SetActiveChangelistRequestDto,
   SetThemeRequestDto,
+  SkipOperationRequestDto,
   ThemeMode,
   WorkspaceSnapshotDto,
 } from './schemas';
@@ -61,6 +65,13 @@ export interface GitAnvilApi {
   ): Promise<Result<BranchOperationResultDto, AppError>>;
   continueOperation(
     req: ContinueOperationRequestDto,
+  ): Promise<Result<BranchOperationResultDto, AppError>>;
+  skipOperation(req: SkipOperationRequestDto): Promise<Result<BranchOperationResultDto, AppError>>;
+  getInteractiveRebasePlan(
+    req: GetInteractiveRebasePlanRequestDto,
+  ): Promise<Result<InteractiveRebasePlanDto, AppError>>;
+  executeInteractiveRebase(
+    req: ExecuteInteractiveRebaseRequestDto,
   ): Promise<Result<BranchOperationResultDto, AppError>>;
   getConflictDetails(
     req: GetConflictDetailsRequestDto,

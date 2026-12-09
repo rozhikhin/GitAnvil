@@ -1,4 +1,8 @@
 import type { Branch } from '@core/branches/domain/entities/Branch';
+import type {
+  InteractiveRebasePlan,
+  InteractiveRebaseStepInput,
+} from '@core/branches/domain/entities/InteractiveRebase';
 import type { ShelfEntry } from '@core/branches/domain/entities/ShelfEntry';
 import type { Tag } from '@core/branches/domain/entities/Tag';
 import type {
@@ -123,6 +127,13 @@ export interface ResolveConflictInput {
   readonly eol?: ConflictLineEnding;
 }
 
+export interface ExecuteInteractiveRebaseInput {
+  readonly baseCommit: string | null;
+  readonly entries: readonly InteractiveRebaseStepInput[];
+  readonly todoContent: string;
+  readonly messageQueue: readonly (string | null)[];
+}
+
 /**
  * Hexagonal port abstracting Git repository operations away from CLI / libgit2 / demo backends.
  */
@@ -172,6 +183,18 @@ export interface GitRepositoryPort {
   continueOperation(
     repoPath: string,
     operation: ActiveGitOperation,
+  ): Promise<Result<BranchOperationOutcome, AppError>>;
+  skipOperation(
+    repoPath: string,
+    operation: ActiveGitOperation,
+  ): Promise<Result<BranchOperationOutcome, AppError>>;
+  getInteractiveRebasePlan(
+    repoPath: string,
+    baseCommit: string | null,
+  ): Promise<Result<InteractiveRebasePlan, AppError>>;
+  executeInteractiveRebase(
+    repoPath: string,
+    input: ExecuteInteractiveRebaseInput,
   ): Promise<Result<BranchOperationOutcome, AppError>>;
   getConflictDetails(
     repoPath: string,
