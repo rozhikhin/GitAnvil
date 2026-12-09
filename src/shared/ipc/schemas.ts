@@ -100,6 +100,19 @@ export const CommitGraphRowSchema = z.object({
 });
 export type CommitGraphRowDto = z.infer<typeof CommitGraphRowSchema>;
 
+export const DagLayoutCursorSlotSchema = z.object({
+  expectedHash: z.string(),
+  colorIndex: z.number().int().nonnegative(),
+});
+export type DagLayoutCursorSlotDto = z.infer<typeof DagLayoutCursorSlotSchema>;
+
+export const DagLayoutCursorSchema = z.object({
+  lanes: z.array(DagLayoutCursorSlotSchema.nullable()),
+  nextColor: z.number().int().nonnegative(),
+  maxLanes: z.number().int().positive(),
+});
+export type DagLayoutCursorDto = z.infer<typeof DagLayoutCursorSchema>;
+
 export const FileChangeSchema = z.object({
   path: z.string(),
   oldPath: z.string().nullable(),
@@ -181,6 +194,9 @@ export const WorkspaceSnapshotSchema = z.object({
   changelists: z.array(ChangelistSchema),
   shelfEntries: z.array(ShelfEntrySchema),
   totalChangesCount: z.number().int().nonnegative(),
+  hasMoreCommits: z.boolean().optional(),
+  nextCommitSkip: z.number().int().nonnegative().optional(),
+  dagCursor: DagLayoutCursorSchema.nullable().optional(),
 });
 export type WorkspaceSnapshotDto = z.infer<typeof WorkspaceSnapshotSchema>;
 
@@ -239,7 +255,8 @@ export const CommitFilterSchema = z.object({
   query: z.string().optional(),
   branch: z.string().optional(),
   author: z.string().optional(),
-  limit: z.number().int().min(1).max(2000).optional(),
+  skip: z.number().int().nonnegative().optional(),
+  limit: z.number().int().min(1).max(5000).optional(),
 });
 export type CommitFilterDto = z.infer<typeof CommitFilterSchema>;
 
@@ -248,6 +265,22 @@ export const GetSnapshotRequestSchema = z.object({
   filter: CommitFilterSchema.optional(),
 });
 export type GetSnapshotRequestDto = z.infer<typeof GetSnapshotRequestSchema>;
+
+export const GetCommitLogPageRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  filter: CommitFilterSchema.optional(),
+  cursor: DagLayoutCursorSchema.nullable().optional(),
+});
+export type GetCommitLogPageRequestDto = z.infer<typeof GetCommitLogPageRequestSchema>;
+
+export const CommitLogPageResultSchema = z.object({
+  rows: z.array(CommitGraphRowSchema),
+  maxLanes: z.number().int().positive(),
+  hasMore: z.boolean(),
+  nextSkip: z.number().int().nonnegative(),
+  cursor: DagLayoutCursorSchema.nullable(),
+});
+export type CommitLogPageResultDto = z.infer<typeof CommitLogPageResultSchema>;
 
 export const GetCommitDetailsRequestSchema = z.object({
   repoPath: z.string().trim().min(1),

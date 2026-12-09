@@ -196,4 +196,44 @@ describe('Core Application Use Cases', () => {
       expect(deleted.value[0]?.files.map((f) => f.path)).toEqual(['src/a.ts']);
     }
   });
+
+  it('GetCommitLogUseCase.executePage probes limit+1 and maintains DAG continuity across pages', async () => {
+    const c3 = createSampleCommit('33330000', ['22220000']);
+    const c2 = createSampleCommit('22220000', ['11110000']);
+    const c1 = createSampleCommit('11110000', []);
+    const all = [c3, c2, c1];
+
+    const { git } = createPorts();
+    vi.mocked(git.getCommitLog).mockImplementation(async (_repo, filter) => {
+      const skip = filter?.skip ?? 0;
+      const limit = filter?.limit ?? 200;
+      return ok(all.slice(skip, skip + limit));
+    });
+
+    const useCase = new GetCommitLogUseCase(git);
+    const page1 = await useCase.executePage('/repos/GitAnvil', { limit: 2, skip: 0 });
+    expect(isOk(page1)).toBe(true);
+    if (!isOk(page1)) return;
+
+    expect(git.getCommitLog).toHaveBeenCalledWith('/repos/GitAnvil', { limit: 3, skip: 0 });
+    expect(page1.value.rows.map((r) => r.commit.hash)).toEqual(['33330000', '22220000']);
+    expect(page1.value.hasMore).toBe(true);
+    expect(page1.value.nextSkip).toBe(2);
+    expect(page1.value.cursor).not.toBeNull();
+
+    const page2 = await useCase.executePage(
+      '/repos/GitAnvil',
+      { limit: 2, skip: 2 },
+      page1.value.cursor,
+    );
+    expect(isOk(page2)).toBe(true);
+    if (!isOk(page2)) return;
+
+    expect(page2.value.rows).toHaveLength(1);
+    expect(page2.value.rows[0]?.commit.hash).toBe('11110000');
+    expect(page2.value.rows[0]?.hasIncomingEdge).toBe(true);
+    expect(page2.value.hasMore).toBe(false);
+    expect(page2.value.nextSkip).toBe(3);
+    expect(page2.value.cursor).toBeNull();
+  });
 });

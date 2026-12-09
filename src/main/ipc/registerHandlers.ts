@@ -21,6 +21,7 @@ import {
   ExecuteInteractiveRebaseRequestSchema,
   FetchRequestSchema,
   GetCommitDetailsRequestSchema,
+  GetCommitLogPageRequestSchema,
   GetConflictDetailsRequestSchema,
   GetFileBlameRequestSchema,
   GetFileDiffRequestSchema,
@@ -130,6 +131,16 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC_CHANNELS.GIT_GET_SNAPSHOT, (_event, rawInput) =>
     withValidatedInput(GetSnapshotRequestSchema, rawInput, ({ repoPath, filter }) =>
       container.getSnapshot(repoPath, filter),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.GIT_GET_COMMIT_LOG_PAGE, (_event, rawInput) =>
+    withValidatedInput(GetCommitLogPageRequestSchema, rawInput, ({ repoPath, filter, cursor }) =>
+      container.getCommitLogPage({
+        repoPath,
+        ...(filter !== undefined ? { filter } : {}),
+        ...(cursor !== undefined ? { cursor } : {}),
+      }),
     ),
   );
 

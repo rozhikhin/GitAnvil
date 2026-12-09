@@ -68,8 +68,13 @@ import type { ConflictFileDetails } from '@core/changes/domain/entities/Conflict
 import type { FileChange } from '@core/changes/domain/entities/FileChange';
 import type { FileDiff } from '@core/changes/domain/entities/FileDiff';
 import type { Commit, CommitDetails, CommitFilter } from '@core/history/domain/entities/Commit';
+import type { DagLayoutCursor } from '@core/history/domain/services/DagLayoutService';
 import type { FileBlameResult } from '@core/history/domain/entities/FileBlame';
 import type { FileHistoryResult } from '@core/history/domain/entities/FileHistory';
+import {
+  GetCommitLogUseCase,
+  type CommitLogPageOutput,
+} from '@core/history/application/GetCommitLogUseCase';
 import {
   GetFileBlameUseCase,
   type GetFileBlameInput,
@@ -404,6 +409,11 @@ export interface AppContainer {
     repoPath: string,
     filter?: CommitFilter,
   ): Promise<Result<WorkspaceSnapshot, AppError>>;
+  getCommitLogPage(input: {
+    repoPath: string;
+    filter?: CommitFilter;
+    cursor?: DagLayoutCursor | null;
+  }): Promise<Result<CommitLogPageOutput, AppError>>;
   getCommitDetails(repoPath: string, commitHash: string): Promise<Result<CommitDetails, AppError>>;
   getFileDiff(input: GetFileDiffInput): Promise<Result<FileDiff, AppError>>;
   getFileHistory(input: GetFileHistoryInput): Promise<Result<FileHistoryResult, AppError>>;
@@ -480,6 +490,7 @@ export function createAppContainer(workspaceFilePath: string, appVersion: string
   const store = new JsonWorkspaceStore(workspaceFilePath);
 
   const getWorkspaceSnapshot = new GetWorkspaceSnapshotUseCase(gitAdapter, store);
+  const getCommitLogUseCase = new GetCommitLogUseCase(gitAdapter);
   const manageWorkspaceTabs = new ManageWorkspaceTabsUseCase(getWorkspaceSnapshot, store);
   const getFileDiffUseCase = new GetFileDiffUseCase(gitAdapter);
   const getFileHistoryUseCase = new GetFileHistoryUseCase(gitAdapter);
@@ -641,6 +652,14 @@ export function createAppContainer(workspaceFilePath: string, appVersion: string
 
     getSnapshot(repoPath: string, filter?: CommitFilter) {
       return getWorkspaceSnapshot.execute(repoPath, filter);
+    },
+
+    getCommitLogPage(input: {
+      repoPath: string;
+      filter?: CommitFilter;
+      cursor?: DagLayoutCursor | null;
+    }) {
+      return getCommitLogUseCase.executePage(input.repoPath, input.filter, input.cursor);
     },
 
     getCommitDetails(repoPath: string, commitHash: string) {

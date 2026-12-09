@@ -7,6 +7,7 @@ export const IPC_CHANNELS = {
   WORKSPACE_SWITCH_TO_DEMO: 'workspace:switchToDemo',
   WORKSPACE_SET_THEME: 'workspace:setTheme',
   GIT_GET_SNAPSHOT: 'git:getSnapshot',
+  GIT_GET_COMMIT_LOG_PAGE: 'git:getCommitLogPage',
   GIT_GET_COMMIT_DETAILS: 'git:getCommitDetails',
   GIT_GET_FILE_DIFF: 'git:getFileDiff',
   GIT_GET_FILE_HISTORY: 'git:getFileHistory',

@@ -104,4 +104,72 @@ describe('DagLayoutService', () => {
     const second = service.compute(commits);
     expect(first).toEqual(second);
   });
+
+  it('produces identical layouts across incremental computePage chunks vs single-shot compute', () => {
+    const commits = generateSyntheticBranchedCommits(1200);
+    const full = service.compute(commits);
+
+    const chunkedRows = [];
+    let cursor = null;
+    let chunkMaxLanes = 1;
+    const pageSize = 173;
+
+    for (let offset = 0; offset < commits.length; offset += pageSize) {
+      const slice = commits.slice(offset, offset + pageSize);
+      const hasMore = offset + pageSize < commits.length;
+      const page = service.computePage(slice, {
+        cursor,
+        hasMore,
+        restrictToKnownHashes: !hasMore,
+      });
+      chunkedRows.push(...page.rows);
+      chunkMaxLanes = Math.max(chunkMaxLanes, page.maxLanes);
+      cursor = page.cursor;
+    }
+
+    expect(cursor).toBeNull();
+    expect(chunkMaxLanes).toBe(full.maxLanes);
+    expect(chunkedRows).toEqual(full.rows);
+  });
+
+  it('scales cleanly to 100,000+ branched commits within interactive performance budget', () => {
+    const commits = generateSyntheticBranchedCommits(100_000);
+    const start = performance.now();
+    const result = service.compute(commits);
+    const elapsedMs = performance.now() - start;
+
+    expect(result.rows).toHaveLength(100_000);
+    expect(result.maxLanes).toBeGreaterThanOrEqual(2);
+    expect(result.rows[0]?.hasIncomingEdge).toBe(false);
+    expect(result.rows[99_999]?.edgesToParents).toEqual([]);
+    expect(elapsedMs).toBeLessThan(2000);
+  });
 });
+
+function generateSyntheticBranchedCommits(total: number): Commit[] {
+  const commits: Commit[] = new Array<Commit>(total);
+  const hashOf = (idx: number) => `c${idx.toString(16).padStart(7, '0')}${'0'.repeat(32)}`;
+
+  for (let i = 0; i < total; i++) {
+    const parents: string[] = [];
+    if (i + 1 < total) {
+      parents.push(hashOf(i + 1));
+    }
+    // Periodically create merge commits pointing to an older branch tip inside the DAG
+    if (i % 25 === 0 && i + 7 < total) {
+      parents.push(hashOf(i + 7));
+    }
+    commits[i] = {
+      hash: hashOf(i),
+      shortHash: hashOf(i).slice(0, 7),
+      parentHashes: parents,
+      authorName: 'Scale Tester',
+      authorEmail: 'scale@gitanvil.dev',
+      authoredAt: '2026-12-09T10:00:00Z',
+      subject: `commit ${i}`,
+      body: '',
+      refs: i === 0 ? [{ name: 'main', kind: 'head' }] : [],
+    };
+  }
+  return commits;
+}

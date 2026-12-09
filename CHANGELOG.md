@@ -4,6 +4,12 @@ All notable changes to **GitAnvil** are documented in this file following [Keep 
 
 ## [Unreleased]
 
+### Added (`013-high-scale-commit-log`)
+
+- **High-Scale Incremental DAG Layout (`100,000+` Commits)**: Optimized `DagLayoutService` with O(1) indexed `expectedHashToLanes` lookups, pre-allocated row output, and cursor-based `computePage` producing identical lane/edge assignments across page boundaries and verified on synthetic 100,000-commit branched DAGs.
+- **Paginated Commit Log Contracts & Adapters**: Added `git:getCommitLogPage` IPC channel, `DagLayoutCursorSchema` / `GetCommitLogPageRequestSchema` / `CommitLogPageResultSchema`, `CommitFilter.skip` (raising `limit` max to `5000`), `GetCommitLogUseCase.executePage` (`limit + 1` probing), `GetWorkspaceSnapshotUseCase` pagination metadata, `--skip` + 32 MB `maxBufferBytes` in `GitCliAdapter`, and `skip`/`limit` slicing in `DemoRepositoryAdapter`.
+- **Virtualized Infinite Scroll & Race Protection**: Added per-tab `hasMoreCommits`, `nextCommitSkip`, `dagCursor`, `loadingMoreCommits`, and `loadMoreCommits` with filter/snapshot sequence race guards in `useWorkspaceStore`, wrapped `CommitGraphSvg` in `React.memo`, and added near-bottom auto-loading plus a `Load more commits` fallback footer in `GitLogView`.
+
 ### Added (`012-multi-tab-repositories`)
 
 - **Shared IPC & Pure DDD Core**: Added `workspace:activateTab` and `workspace:closeTab` IPC channels, `WorkspaceTabSchema` / `ActivateTabRequestSchema` / `CloseTabRequestSchema` / `TabMutationResultSchema` Zod contracts, `WorkspaceTabRecord`, `WorkspaceTabManager` (canonical `RepoPath` deduplication across Linux/Windows/UNC/Demo, adjacent/Demo-fallback closing, keyboard navigation helpers), `WorkspaceStorePort.saveTabs`, and `ManageWorkspaceTabsUseCase`.

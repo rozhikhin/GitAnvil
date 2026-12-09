@@ -258,8 +258,9 @@ export class DemoRepositoryAdapter implements GitRepositoryPort {
       );
     }
 
+    const skip = Math.max(0, filter?.skip ?? 0);
     const limit = filter?.limit ?? 200;
-    return ok(list.slice(0, limit));
+    return ok(list.slice(skip, skip + limit));
   }
 
   async getCommitDetails(

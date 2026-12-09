@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { GetCommitLogUseCase } from '@core/history/application/GetCommitLogUseCase';
 import { GitCliAdapter } from '@infra/git/GitCliAdapter';
 import { isErr, isOk } from '@shared/kernel/result';
 import { createTempGitRepo, type TempGitRepo } from './helpers/createTempGitRepo';
@@ -159,5 +160,61 @@ describe('GitCliAdapter (Real Git Integration)', () => {
     if (isErr(traversal)) {
       expect(traversal.error.code).toBe('VALIDATION_ERROR');
     }
+  });
+
+  it('paginates real Git commit logs with skip/limit and maintains DAG continuity across pages', async () => {
+    const repo = await createTempGitRepo();
+    cleanups.push(repo.cleanup);
+
+    // Create 13 additional commits (plus initial commits in createTempGitRepo -> 15+ commits)
+    for (let i = 1; i <= 10; i++) {
+      await repo.writeRepoFile(`file-${i}.txt`, `line ${i}\n`);
+      await adapter.commitChanges(repo.path, {
+        message: `chore: commit ${i}`,
+        paths: [`file-${i}.txt`],
+      });
+    }
+    await repo.runGit(['checkout', '-b', 'feat/branch-page']);
+    await repo.writeRepoFile('branch.txt', 'branch\n');
+    await adapter.commitChanges(repo.path, {
+      message: 'feat: branch commit',
+      paths: ['branch.txt'],
+    });
+    await repo.runGit(['checkout', 'main']);
+    await repo.writeRepoFile('main-after.txt', 'main\n');
+    await adapter.commitChanges(repo.path, {
+      message: 'chore: main commit',
+      paths: ['main-after.txt'],
+    });
+    await repo.runGit(['merge', '--no-ff', 'feat/branch-page', '-m', 'merge: feat/branch-page']);
+
+    const fullLog = await adapter.getCommitLog(repo.path, { limit: 100 });
+    expect(isOk(fullLog)).toBe(true);
+    if (!isOk(fullLog)) return;
+    const total = fullLog.value.length;
+    expect(total).toBeGreaterThanOrEqual(15);
+
+    const logUseCase = new GetCommitLogUseCase(adapter);
+    const allPagedRows = [];
+    let cursor = null;
+    let skip = 0;
+    let pageCount = 0;
+
+    while (true) {
+      const pageRes = await logUseCase.executePage(repo.path, { skip, limit: 6 }, cursor);
+      expect(isOk(pageRes)).toBe(true);
+      if (!isOk(pageRes)) break;
+      pageCount++;
+      allPagedRows.push(...pageRes.value.rows);
+      cursor = pageRes.value.cursor;
+      skip = pageRes.value.nextSkip;
+      if (!pageRes.value.hasMore) break;
+    }
+
+    expect(pageCount).toBeGreaterThanOrEqual(3);
+    expect(allPagedRows.map((r) => r.commit.hash)).toEqual(fullLog.value.map((c) => c.hash));
+    // Verify no duplicate commit hashes and continuous incoming edges past tip
+    expect(new Set(allPagedRows.map((r) => r.commit.hash)).size).toBe(total);
+    expect(allPagedRows[6]?.hasIncomingEdge).toBe(true);
   });
 });

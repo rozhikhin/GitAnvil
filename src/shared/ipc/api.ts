@@ -12,6 +12,7 @@ import type {
   CherryPickRequestDto,
   CloseTabRequestDto,
   CommitDetailsDto,
+  CommitLogPageResultDto,
   CommitRequestDto,
   CommitResultDto,
   ConflictFileDetailsDto,
@@ -28,6 +29,7 @@ import type {
   FileDiffDto,
   FileHistoryResultDto,
   GetCommitDetailsRequestDto,
+  GetCommitLogPageRequestDto,
   GetConflictDetailsRequestDto,
   GetFileBlameRequestDto,
   GetFileDiffRequestDto,
@@ -68,6 +70,9 @@ export interface GitAnvilApi {
   switchToDemo(): Promise<Result<WorkspaceSnapshotDto, AppError>>;
   setTheme(req: SetThemeRequestDto): Promise<Result<ThemeMode, AppError>>;
   getSnapshot(req: GetSnapshotRequestDto): Promise<Result<WorkspaceSnapshotDto, AppError>>;
+  getCommitLogPage(
+    req: GetCommitLogPageRequestDto,
+  ): Promise<Result<CommitLogPageResultDto, AppError>>;
   getCommitDetails(req: GetCommitDetailsRequestDto): Promise<Result<CommitDetailsDto, AppError>>;
   getFileDiff(req: GetFileDiffRequestDto): Promise<Result<FileDiffDto, AppError>>;
   getFileHistory(req: GetFileHistoryRequestDto): Promise<Result<FileHistoryResultDto, AppError>>;

@@ -68,6 +68,8 @@ export function App() {
     worktrees,
     submodulesLoading,
     worktreesLoading,
+    hasMoreCommits,
+    loadingMoreCommits,
     commandPaletteOpen,
     initialize,
     refresh,
@@ -82,6 +84,7 @@ export function App() {
     setActiveTool,
     toggleBranchesPane,
     setCommitFilter,
+    loadMoreCommits,
     selectCommit,
     jumpToCommit,
     openCommitFileDiff,
@@ -486,6 +489,9 @@ export function App() {
               selectedDiffFile={logDiffFile}
               activeDiff={logDiff}
               diffViewMode={logDiffMode}
+              hasMore={hasMoreCommits}
+              loadingMore={loadingMoreCommits}
+              onLoadMore={() => void loadMoreCommits()}
               onFilterChange={(patch) => void setCommitFilter(patch)}
               onSelectCommit={(hash) => void selectCommit(hash)}
               onSelectCommitFile={(filePath, commitHash) =>

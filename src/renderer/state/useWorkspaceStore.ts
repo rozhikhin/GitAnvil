@@ -7,6 +7,7 @@ import type {
   CommitFilterDto,
   ConflictFileDetailsDto,
   ConflictResolutionModeDto,
+  DagLayoutCursorDto,
   FileBlameResultDto,
   FileDiffDto,
   FileHistoryEntryDto,
@@ -60,6 +61,11 @@ export interface TabSessionState {
   worktrees: WorktreeInfoDto[];
   submodulesLoading: boolean;
   worktreesLoading: boolean;
+
+  hasMoreCommits: boolean;
+  nextCommitSkip: number;
+  dagCursor: DagLayoutCursorDto | null;
+  loadingMoreCommits: boolean;
 }
 
 export function createEmptyTabSession(statusMessage = 'Ready'): TabSessionState {
@@ -89,6 +95,10 @@ export function createEmptyTabSession(statusMessage = 'Ready'): TabSessionState 
     worktrees: [],
     submodulesLoading: false,
     worktreesLoading: false,
+    hasMoreCommits: false,
+    nextCommitSkip: 0,
+    dagCursor: null,
+    loadingMoreCommits: false,
   };
 }
 
@@ -115,8 +125,23 @@ function nextTabSeq(repoPath: string, channel: string): number {
   return next;
 }
 
+function currentTabSeq(repoPath: string, channel: string): number {
+  return tabSeqs.get(`${repoPath}::${channel}`) ?? 0;
+}
+
 function isCurrentTabSeq(repoPath: string, channel: string, seq: number): boolean {
-  return tabSeqs.get(`${repoPath}::${channel}`) === seq;
+  return currentTabSeq(repoPath, channel) === seq;
+}
+
+function snapshotPaginationPatch(
+  snapshot: WorkspaceSnapshotDto,
+): Pick<TabSessionState, 'hasMoreCommits' | 'nextCommitSkip' | 'dagCursor' | 'loadingMoreCommits'> {
+  return {
+    hasMoreCommits: snapshot.hasMoreCommits ?? false,
+    nextCommitSkip: snapshot.nextCommitSkip ?? snapshot.commitGraph.length,
+    dagCursor: snapshot.dagCursor ?? null,
+    loadingMoreCommits: false,
+  };
 }
 
 function clearTabSeqs(repoPath: string): void {
@@ -178,6 +203,7 @@ export interface WorkspaceState extends TabSessionState {
   setActiveTool(tool: ActiveToolTab): void;
   toggleBranchesPane(): void;
   setCommitFilter(patch: Partial<CommitFilterDto>): Promise<void>;
+  loadMoreCommits(): Promise<void>;
   selectCommit(commitHash: string): Promise<void>;
   jumpToCommit(hashOrPrefix: string): Promise<void>;
   openCommitFileDiff(filePath: string, commitHash: string): Promise<void>;
@@ -321,6 +347,10 @@ function pickSessionFromState(state: WorkspaceState): TabSessionState {
     worktrees: state.worktrees,
     submodulesLoading: state.submodulesLoading,
     worktreesLoading: state.worktreesLoading,
+    hasMoreCommits: state.hasMoreCommits,
+    nextCommitSkip: state.nextCommitSkip,
+    dagCursor: state.dagCursor,
+    loadingMoreCommits: state.loadingMoreCommits,
   };
 }
 
@@ -555,9 +585,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         ? latestSession.commitDiffFile
         : (snapshot.changelists.flatMap((c) => c.files)[0]?.path ?? null);
 
+    nextTabSeq(targetRepoPath, 'logPage');
     patchTab(targetRepoPath, (prev) => ({
       loading: false,
       snapshot,
+      ...snapshotPaginationPatch(snapshot),
       selectedCommitHash: visibleCommit,
       commitDiffFile: nextCommitFile,
       commitDiff: nextCommitFile ? prev.commitDiff : null,
@@ -616,10 +648,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         ? prevCommitDiffFile
         : (snapshot.changelists.flatMap((c) => c.files)[0]?.path ?? null);
 
+    nextTabSeq(targetRepoPath, 'logPage');
     patchTab(targetRepoPath, (prev) => ({
       loading: false,
       remoteProgress: null,
       snapshot,
+      ...snapshotPaginationPatch(snapshot),
       commitFilter: nextFilter,
       selectedCommitHash: nextCommit,
       commitDiffFile: nextWorkingFile,
@@ -708,6 +742,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       const activeSession: TabSessionState = {
         ...createEmptyTabSession(`Loaded ${snapshot.repository.name}`),
         snapshot,
+        ...snapshotPaginationPatch(snapshot),
         selectedCommitHash: firstCommitHash,
         commitDiffFile: firstChangePath,
       };
@@ -776,12 +811,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       const firstChange = snapshot.changelists.flatMap((c) => c.files)[0]?.path ?? null;
 
       const prevSession = get().tabSessions[openedPath];
+      nextTabSeq(openedPath, 'logPage');
       const openedSession: TabSessionState = {
         ...(prevSession ?? createEmptyTabSession()),
         loading: false,
         error: null,
         errorCode: null,
         snapshot,
+        ...snapshotPaginationPatch(snapshot),
         commitFilter: {},
         selectedCommitHash: firstCommit,
         commitDetails: null,
@@ -933,12 +970,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
           return prev;
         }
         const prevSession = prev.tabSessions[resolvedPath] ?? createEmptyTabSession();
+        nextTabSeq(resolvedPath, 'logPage');
         const hydrated: TabSessionState = {
           ...prevSession,
           loading: false,
           error: null,
           errorCode: null,
           snapshot,
+          ...snapshotPaginationPatch(snapshot),
           selectedCommitHash: firstCommit,
           commitDetails: null,
           logDiffFile: null,
@@ -1040,12 +1079,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         const firstCommit = snapshot.commitGraph[0]?.commit.hash ?? null;
         const firstChange = snapshot.changelists.flatMap((c) => c.files)[0]?.path ?? null;
         const existingNext = get().tabSessions[nextActive];
+        nextTabSeq(nextActive, 'logPage');
         const nextSession: TabSessionState = {
           ...(existingNext ?? createEmptyTabSession()),
           loading: false,
           error: null,
           errorCode: null,
           snapshot,
+          ...snapshotPaginationPatch(snapshot),
           selectedCommitHash: firstCommit,
           commitDetails: null,
           logDiffFile: null,
@@ -1130,9 +1171,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       const loadedSnap = activateRes.value.snapshot;
       const firstCommit = loadedSnap.commitGraph[0]?.commit.hash ?? null;
       const firstChange = loadedSnap.changelists.flatMap((c) => c.files)[0]?.path ?? null;
+      nextTabSeq(nextActive, 'logPage');
       patchTab(nextActive, {
         loading: false,
         snapshot: loadedSnap,
+        ...snapshotPaginationPatch(loadedSnap),
         selectedCommitHash: firstCommit,
         commitDiffFile: firstChange,
         statusMessage: `Loaded ${loadedSnap.repository.name}`,
@@ -1181,8 +1224,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     async setCommitFilter(patch: Partial<CommitFilterDto>) {
       const targetRepoPath = get().activeRepoPath;
       const seq = nextTabSeq(targetRepoPath, 'snapshot');
+      nextTabSeq(targetRepoPath, 'logPage');
       const nextFilter: CommitFilterDto = { ...getSession(targetRepoPath).commitFilter, ...patch };
-      patchTab(targetRepoPath, { commitFilter: nextFilter });
+      patchTab(targetRepoPath, { commitFilter: nextFilter, loadingMoreCommits: false });
 
       const res = await gitAnvilClient.getSnapshot({
         repoPath: targetRepoPath,
@@ -1202,13 +1246,17 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         snapshot.commitGraph.some((r) => r.commit.hash === currentSelected);
 
       if (stillVisible) {
-        patchTab(targetRepoPath, { snapshot });
+        patchTab(targetRepoPath, {
+          snapshot,
+          ...snapshotPaginationPatch(snapshot),
+        });
         return;
       }
 
       const nextCommit = snapshot.commitGraph[0]?.commit.hash ?? null;
       patchTab(targetRepoPath, (prev) => ({
         snapshot,
+        ...snapshotPaginationPatch(snapshot),
         selectedCommitHash: nextCommit,
         commitDetails: nextCommit ? prev.commitDetails : null,
         logDiffFile: nextCommit ? prev.logDiffFile : null,
@@ -1218,6 +1266,67 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       if (nextCommit) {
         await selectCommitForRepo(targetRepoPath, nextCommit);
       }
+    },
+
+    async loadMoreCommits() {
+      const targetRepoPath = get().activeRepoPath;
+      const session = getSession(targetRepoPath);
+      if (!session.snapshot || !session.hasMoreCommits || session.loadingMoreCommits) {
+        return;
+      }
+
+      const logPageSeq = nextTabSeq(targetRepoPath, 'logPage');
+      const snapSeq = currentTabSeq(targetRepoPath, 'snapshot');
+      patchTab(targetRepoPath, { loadingMoreCommits: true });
+
+      const res = await gitAnvilClient.getCommitLogPage({
+        repoPath: targetRepoPath,
+        filter: {
+          ...session.commitFilter,
+          skip: session.nextCommitSkip,
+          limit: 500,
+        },
+        cursor: session.dagCursor,
+      });
+
+      if (
+        !isCurrentTabSeq(targetRepoPath, 'logPage', logPageSeq) ||
+        currentTabSeq(targetRepoPath, 'snapshot') !== snapSeq
+      ) {
+        return;
+      }
+
+      if (isErr(res)) {
+        patchTab(targetRepoPath, {
+          loadingMoreCommits: false,
+          error: res.error.message,
+          errorCode: res.error.code,
+        });
+        return;
+      }
+
+      const page = res.value;
+      patchTab(targetRepoPath, (prev) => {
+        if (!prev.snapshot) {
+          return { loadingMoreCommits: false };
+        }
+        const seenHashes = new Set(prev.snapshot.commitGraph.map((r) => r.commit.hash));
+        const appended = page.rows.filter((r) => !seenHashes.has(r.commit.hash));
+        return {
+          loadingMoreCommits: false,
+          hasMoreCommits: page.hasMore,
+          nextCommitSkip: page.nextSkip,
+          dagCursor: page.cursor,
+          snapshot: {
+            ...prev.snapshot,
+            commitGraph: [...prev.snapshot.commitGraph, ...appended],
+            maxGraphLanes: Math.max(prev.snapshot.maxGraphLanes, page.maxLanes),
+            hasMoreCommits: page.hasMore,
+            nextCommitSkip: page.nextSkip,
+            dagCursor: page.cursor,
+          },
+        };
+      });
     },
 
     async selectCommit(commitHash: string) {
@@ -1239,6 +1348,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       }
 
       const seq = nextTabSeq(targetRepoPath, 'snapshot');
+      nextTabSeq(targetRepoPath, 'logPage');
       const clearedFilter: CommitFilterDto = {
         ...getSession(targetRepoPath).commitFilter,
         query: undefined,
@@ -1253,7 +1363,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       });
       if (!isCurrentTabSeq(targetRepoPath, 'snapshot', seq) || isErr(res)) return;
 
-      patchTab(targetRepoPath, { snapshot: res.value });
+      patchTab(targetRepoPath, {
+        snapshot: res.value,
+        ...snapshotPaginationPatch(res.value),
+      });
       const refreshed = res.value.commitGraph.find(
         (r) => r.commit.hash === hashOrPrefix || r.commit.hash.startsWith(hashOrPrefix),
       );
@@ -1380,9 +1493,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       const { commitHash, snapshot } = res.value;
       const nextWorkingFile = snapshot.changelists.flatMap((c) => c.files)[0]?.path ?? null;
 
+      nextTabSeq(targetRepoPath, 'logPage');
       patchTab(targetRepoPath, {
         loading: false,
         snapshot,
+        ...snapshotPaginationPatch(snapshot),
         selectedCommitHash: commitHash,
         commitDiffFile: nextWorkingFile,
         commitDiff: null,
