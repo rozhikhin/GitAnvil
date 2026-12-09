@@ -180,7 +180,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     errorCode: null,
     statusMessage: 'Initializing GitAnvil workspace...',
     remoteProgress: null,
-    appVersion: '0.1.0',
+    appVersion: '0.2.0',
     theme: 'dark',
     activeRepoPath: 'demo://gitanvil',
     recentRepositories: [],
