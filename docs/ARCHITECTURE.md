@@ -1,0 +1,92 @@
+# GitAnvil Architecture Guide
+
+This document describes the architecture, Bounded Contexts, dependency rules, IPC security boundary, and cross-platform design of **GitAnvil**.
+
+## 1. Hexagonal + DDD + Electron Multi-Process Architecture
+
+```mermaid
+flowchart TB
+    subgraph Renderer["Renderer Process (React 19 + Zustand + Workbench UI)"]
+        UI["Feature Views: Log, Commit, Branches, Diff, Shelf, Command Palette"]
+        Store["Workspace Store (Zustand)"]
+        UI --> Store
+    end
+
+    subgraph Preload["Sandboxed Preload Bridge (contextBridge)"]
+        API["Typed window.gitAnvil API"]
+    end
+
+    subgraph Main["Electron Main Process (Composition Root)"]
+        IPC["Zod-Validated IPC Handlers"]
+        DI["Composition Root (createAppContainer)"]
+        IPC --> DI
+    end
+
+    subgraph Core["Pure DDD Core (Zero Electron / Node / React deps)"]
+        App["Application Layer (Use Cases)"]
+        Dom["Domain Layer (Aggregates, Value Objects, DagLayoutService, Ports)"]
+        App --> Dom
+    end
+
+    subgraph Infra["Infrastructure Adapters"]
+        Git["GitCliAdapter (execFile + Parsers)"]
+        Persist["JsonWorkspaceStore"]
+        Demo["DemoRepositoryAdapter (Seed Data)"]
+    end
+
+    Store --> API
+    API <--> IPC
+    DI --> App
+    DI --> Git
+    DI --> Persist
+    DI --> Demo
+    Git -. implements .-> Dom
+    Persist -. implements .-> Dom
+    Demo -. implements .-> Dom
+```
+
+## 2. Architectural Boundary Rules (ESLint Enforced)
+
+Dependency direction is strictly enforced via `no-restricted-imports` in [eslint.config.mjs](file:///data/repos/my/GitAnvil/eslint.config.mjs):
+
+| Layer                   | Allowed Dependencies                                                   | Forbidden Dependencies                                                         |
+| :---------------------- | :--------------------------------------------------------------------- | :----------------------------------------------------------------------------- |
+| `src/shared/**`         | `zod`                                                                  | `electron`, `node:*`, `react`, `@core/*`, `@infra/*`, `@main/*`, `@renderer/*` |
+| `src/core/**`           | `@shared/*`                                                            | `electron`, `node:*`, `react`, `@infra/*`, `@main/*`, `@renderer/*`            |
+| `src/infrastructure/**` | `@shared/*`, `@core/*`, `node:*`                                       | `electron`, `react`, `@main/*`, `@renderer/*`                                  |
+| `src/main/**`           | `@shared/*`, `@core/*`, `@infra/*`, `electron`, `node:*`               | `@renderer/*`                                                                  |
+| `src/preload/**`        | `electron`, `@shared/ipc/*` (runtime channels + type-only schemas/api) | `node:*`, `@core/*`, `@infra/*`, `@main/*`, `@renderer/*`                      |
+| `src/renderer/**`       | `react`, `zustand`, `lucide-react`, `@shared/*`                        | `electron`, `node:*`, `@core/*`, `@infra/*`, `@main/*`                         |
+
+## 3. DDD Bounded Contexts
+
+1. **`repository`** (`src/core/repository/`):
+   - Value Objects: `RepoPath` (normalizes POSIX, Windows drive roots `C:\`/`C:/`, UNC shares `\\server\share`, and `demo://gitanvil`).
+   - Entities & Ports: `RepositoryInfo`, `GitRepositoryPort`, `WorkspaceStorePort`.
+   - Use Case: `GetWorkspaceSnapshotUseCase`.
+2. **`history`** (`src/core/history/`):
+   - Value Objects & Entities: `CommitHash`, `Commit`, `CommitDetails`, `CommitFilter`.
+   - Domain Service: `DagLayoutService` (deterministic lane allocation preserving vertical mainline `lane 0`, tracking `hasIncomingEdge`, `passThroughLanes`, `convergedFromSlots` with palette color preservation, and `edgesToParents`).
+   - Use Case: `GetCommitLogUseCase`.
+3. **`changes`** (`src/core/changes/`):
+   - Value Objects & Entities: `CommitMessage` (72-char subject guideline), `FileChange`, `FileDiff`, `DiffHunk`, `buildSideBySideRows`.
+   - Aggregate: `ChangelistManager` (enforces `Default Changelist` invariant, unique file membership, active changelist targeting, safe deletion with file reassignment).
+   - Use Cases: `CreateCommitUseCase` (supports normal commits, `amend` with file changes, and message-only `amend` without resetting staged paths), `GetFileDiffUseCase` (supports working tree, commit-parent, and `stashRef` diff inspection), `ManageChangelistUseCase`.
+4. **`branches`** (`src/core/branches/`):
+   - Value Objects & Entities: `BranchRef`, `Branch`, `Tag`, `ShelfEntry`.
+
+## 4. Renderer Workbench & Security / Cross-Platform Guarantees (Linux & Windows)
+
+- **Isolated Tool Diff State & Race Protection (`src/renderer/state/useWorkspaceStore.ts`)**: `GitLogView` (`logDiff`, default `'unified'`), `CommitPanel` (`commitDiff`, default `'side-by-side'`), and `ShelfPanel` (`shelfDiff`, default `'unified'`) maintain independent diff previews, file selections, and view modes guarded by monotonic sequence counters (`snapshotSeq`, `detailsSeq`, `logDiffSeq`, `commitDiffSeq`, `shelfDiffSeq`) to prevent stale async IPC responses from overwriting newer selections.
+- **Workbench UX (`src/renderer/`)**: Virtualized Git Log table via `@tanstack/react-virtual` (`GitLogView`), interactive `SplitHandle` resizable panes (`BranchesPane`, `GitLogView` details/diff splits, `CommitPanel`, `ShelfPanel`), filename-first `FilePathLabel`, layout-independent `e.code` shortcuts (`KeyK`, `Digit9`, `Digit0`), dynamic `document.title` (`<Repo> [<Branch>] — GitAnvil`), and WAI-ARIA roles + `:focus-visible` outlines.
+- **Process Isolation & Startup**: `BrowserWindow` reads the persisted theme from `JsonWorkspaceStore` before creation to match initial `backgroundColor` (`#F7F8FA` light vs `#1E1F22` dark), and runs with `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, navigation blocking, and Zod validation on every IPC payload (`src/main/ipc/registerHandlers.ts`).
+- **Git Execution Safety**: `GitCliRunner` executes `git` via `node:child_process.execFile` (`shell: false`), prepends `-c core.quotepath=false -c i18n.logOutputEncoding=UTF-8`, uses `--` before user-controlled file paths, and falls back to standard Git for Windows installation paths on `ENOENT`.
+- **OS-Independent Untracked Diffs & Packaging**: `GitCliAdapter` avoids POSIX `/dev/null` by reading untracked files via `node:fs/promises` with repository path-containment checks, CRLF normalization, and NUL-byte binary detection. `electron-builder.yml` includes `linux.desktop.entry` (`StartupWMClass: gitanvil`) for desktop/AppImage integration alongside NSIS/Portable Windows targets.
+
+## 5. Architecture Decision Records
+
+- [ADR-001: Electron + Vite + React + TypeScript Stack](file:///data/repos/my/GitAnvil/docs/adr/ADR-001-electron-vite-react-stack.md)
+- [ADR-002: DDD & Hexagonal Architecture](file:///data/repos/my/GitAnvil/docs/adr/ADR-002-ddd-hexagonal-architecture.md)
+- [ADR-003: Native Git CLI Adapter Behind `GitRepositoryPort`](file:///data/repos/my/GitAnvil/docs/adr/ADR-003-native-git-cli-adapter.md)
+- [ADR-004: Typed IPC Boundary with Sandbox Isolation & Zod](file:///data/repos/my/GitAnvil/docs/adr/ADR-004-typed-ipc-and-security-boundary.md)
+- [ADR-005: Workbench UI Design System](file:///data/repos/my/GitAnvil/docs/adr/ADR-005-workbench-ui-design-system.md)

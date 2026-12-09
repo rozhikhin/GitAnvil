@@ -1,0 +1,75 @@
+// @vitest-environment jsdom
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { CommandPalette } from '@renderer/components/CommandPalette';
+
+describe('CommandPalette', () => {
+  it('renders nothing when closed', () => {
+    const { container } = render(
+      <CommandPalette
+        isOpen={false}
+        theme="dark"
+        onClose={vi.fn()}
+        onSwitchTool={vi.fn()}
+        onToggleBranches={vi.fn()}
+        onToggleTheme={vi.fn()}
+        onOpenLocalRepo={vi.fn()}
+        onSwitchToDemo={vi.fn()}
+        onRefresh={vi.fn()}
+      />,
+    );
+    expect(container.firstChild).toBeNull();
+  });
+
+  it('filters actions and executes chosen command then closes', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const onToggleTheme = vi.fn();
+
+    render(
+      <CommandPalette
+        isOpen={true}
+        theme="dark"
+        onClose={onClose}
+        onSwitchTool={vi.fn()}
+        onToggleBranches={vi.fn()}
+        onToggleTheme={onToggleTheme}
+        onOpenLocalRepo={vi.fn()}
+        onSwitchToDemo={vi.fn()}
+        onRefresh={vi.fn()}
+      />,
+    );
+
+    const input = screen.getByPlaceholderText(/Search actions/i);
+    await user.type(input, 'Light');
+    await user.click(screen.getByRole('button', { name: /Switch to Light Theme/i }));
+
+    expect(onToggleTheme).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('navigates actions with ArrowDown and executes highlighted action on Enter', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const onSwitchTool = vi.fn();
+
+    render(
+      <CommandPalette
+        isOpen={true}
+        theme="dark"
+        onClose={onClose}
+        onSwitchTool={onSwitchTool}
+        onToggleBranches={vi.fn()}
+        onToggleTheme={vi.fn()}
+        onOpenLocalRepo={vi.fn()}
+        onSwitchToDemo={vi.fn()}
+        onRefresh={vi.fn()}
+      />,
+    );
+
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(onSwitchTool).toHaveBeenCalledWith('commit');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});

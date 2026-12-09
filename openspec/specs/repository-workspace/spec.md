@@ -1,0 +1,59 @@
+# Specification: Repository Workspace
+
+## Requirements
+
+### Requirement: Demo Workspace Startup
+
+The application SHALL provide a built-in interactive Demo Workspace (`demo://gitanvil`) on initial startup when no prior local repository is active, so users can immediately inspect and exercise all workbench panels.
+
+#### Scenario: Application starts with Demo Workspace
+
+- **GIVEN** a fresh application installation with no active local repository
+- **WHEN** the renderer requests the initial workspace state via IPC
+- **THEN** the system returns `demo://gitanvil` as the active repository with pre-populated commits, branches, tags, changelists, diffs, and shelf entries
+
+### Requirement: Open Local Git Repository
+
+The system SHALL validate any user-selected directory path and open it only if it is a valid Git repository, persisting it in recent repositories.
+
+#### Scenario: User opens a valid local repository
+
+- **GIVEN** a local directory containing a valid `.git` repository
+- **WHEN** the user requests to open that repository path
+- **THEN** the system loads a `WorkspaceSnapshot`, updates the active repository, and records the repository in persistent recent history
+
+#### Scenario: User attempts to open a non-Git directory
+
+- **GIVEN** an existing directory that is not initialized as a Git repository
+- **WHEN** the user requests to open that directory
+- **THEN** the system returns a typed `NOT_A_GIT_REPOSITORY` `Result` error without crashing or corrupting the active workspace
+
+### Requirement: Workspace Theme Persistence
+
+The application SHALL support workbench `dark` and `light` themes and persist the user's selection across restarts.
+
+#### Scenario: User toggles theme
+
+- **GIVEN** the workspace is currently using the `dark` theme
+- **WHEN** the user switches the theme to `light`
+- **THEN** the UI updates immediately via CSS design tokens and persists `light` via `WorkspaceStorePort`
+
+### Requirement: Cross-Platform Repository Path Normalization (Linux & Windows)
+
+`RepoPath` SHALL normalize local paths across Linux and Windows without stripping POSIX `/` or Windows drive roots (`C:\`, `C:/`), and SHALL extract the repository basename for Windows drive paths and UNC shares.
+
+#### Scenario: Normalize Windows drive and UNC paths
+
+- **GIVEN** a Windows path `C:\Users\Alex\Repos\GitAnvil\` or UNC path `\\fileserver\repos\GitAnvil\`
+- **WHEN** `RepoPath.create` validates and normalizes the input
+- **THEN** trailing separators are trimmed while preserving drive root `C:\` and basename resolves to `GitAnvil`
+
+### Requirement: Cross-Platform Git Executable Discovery & UTF-8 Output
+
+`GitCliRunner` SHALL configure Git for unescaped UTF-8 paths (`core.quotepath=false`, `i18n.logOutputEncoding=UTF-8`) and, on Windows, SHALL fall back to standard Git for Windows installation paths if `git` is absent from `PATH`.
+
+#### Scenario: Windows fallback when git is not on PATH
+
+- **GIVEN** GitAnvil runs on Windows and spawning `git` from `PATH` fails with `ENOENT`
+- **WHEN** `GitCliRunner` probes standard Git for Windows candidate paths (`ProgramFiles`, `ProgramFiles(x86)`, `LocalAppData`)
+- **THEN** it executes the discovered `git.exe` or returns a clear `GIT_COMMAND_ERROR` instructing the user to install Git

@@ -1,0 +1,282 @@
+import { z } from 'zod';
+
+export const ThemeModeSchema = z.enum(['dark', 'light']);
+export type ThemeMode = z.infer<typeof ThemeModeSchema>;
+
+export const ChangeStatusSchema = z.enum([
+  'modified',
+  'added',
+  'deleted',
+  'renamed',
+  'untracked',
+  'conflicted',
+]);
+export type ChangeStatusDto = z.infer<typeof ChangeStatusSchema>;
+
+export const RefKindSchema = z.enum(['head', 'local-branch', 'remote-branch', 'tag']);
+export type RefKindDto = z.infer<typeof RefKindSchema>;
+
+export const CommitRefSchema = z.object({
+  name: z.string(),
+  kind: RefKindSchema,
+});
+export type CommitRefDto = z.infer<typeof CommitRefSchema>;
+
+export const RepositoryInfoSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  path: z.string(),
+  isDemo: z.boolean(),
+  currentBranch: z.string().nullable(),
+  headCommitHash: z.string().nullable(),
+  isDetachedHead: z.boolean(),
+  ahead: z.number().int().nonnegative(),
+  behind: z.number().int().nonnegative(),
+});
+export type RepositoryInfoDto = z.infer<typeof RepositoryInfoSchema>;
+
+export const BranchSchema = z.object({
+  name: z.string(),
+  fullName: z.string(),
+  kind: z.enum(['local', 'remote']),
+  isHead: z.boolean(),
+  upstream: z.string().nullable(),
+  ahead: z.number().int().nonnegative(),
+  behind: z.number().int().nonnegative(),
+  lastCommitHash: z.string(),
+  isFavorite: z.boolean(),
+});
+export type BranchDto = z.infer<typeof BranchSchema>;
+
+export const TagSchema = z.object({
+  name: z.string(),
+  targetHash: z.string(),
+});
+export type TagDto = z.infer<typeof TagSchema>;
+
+export const CommitSchema = z.object({
+  hash: z.string(),
+  shortHash: z.string(),
+  parentHashes: z.array(z.string()),
+  authorName: z.string(),
+  authorEmail: z.string(),
+  authoredAt: z.string(),
+  subject: z.string(),
+  body: z.string(),
+  refs: z.array(CommitRefSchema),
+});
+export type CommitDto = z.infer<typeof CommitSchema>;
+
+export const GraphEdgeSchema = z.object({
+  fromLane: z.number().int().nonnegative(),
+  toLane: z.number().int().nonnegative(),
+  colorIndex: z.number().int().nonnegative(),
+  kind: z.enum(['straight', 'branch-out', 'merge-in']),
+  targetHash: z.string(),
+});
+export type GraphEdgeDto = z.infer<typeof GraphEdgeSchema>;
+
+export const GraphLaneSlotSchema = z.object({
+  lane: z.number().int().nonnegative(),
+  colorIndex: z.number().int().nonnegative(),
+});
+export type GraphLaneSlotDto = z.infer<typeof GraphLaneSlotSchema>;
+
+export const CommitGraphRowSchema = z.object({
+  commit: CommitSchema,
+  lane: z.number().int().nonnegative(),
+  colorIndex: z.number().int().nonnegative(),
+  hasIncomingEdge: z.boolean(),
+  activeLanes: z.array(z.number().int().nonnegative()),
+  passThroughLanes: z.array(GraphLaneSlotSchema),
+  convergedFromLanes: z.array(z.number().int().nonnegative()),
+  convergedFromSlots: z.array(GraphLaneSlotSchema),
+  edgesToParents: z.array(GraphEdgeSchema),
+});
+export type CommitGraphRowDto = z.infer<typeof CommitGraphRowSchema>;
+
+export const FileChangeSchema = z.object({
+  path: z.string(),
+  oldPath: z.string().nullable(),
+  status: ChangeStatusSchema,
+  staged: z.boolean(),
+  unstaged: z.boolean(),
+  insertions: z.number().int().nonnegative().nullable(),
+  deletions: z.number().int().nonnegative().nullable(),
+});
+export type FileChangeDto = z.infer<typeof FileChangeSchema>;
+
+export const ChangelistSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  isDefault: z.boolean(),
+  isActive: z.boolean(),
+  comment: z.string(),
+  files: z.array(FileChangeSchema),
+});
+export type ChangelistDto = z.infer<typeof ChangelistSchema>;
+
+export const DiffLineSchema = z.object({
+  kind: z.enum(['context', 'add', 'delete']),
+  oldLineNumber: z.number().int().positive().nullable(),
+  newLineNumber: z.number().int().positive().nullable(),
+  content: z.string(),
+});
+export type DiffLineDto = z.infer<typeof DiffLineSchema>;
+
+export const SideBySideRowSchema = z.object({
+  left: DiffLineSchema.nullable(),
+  right: DiffLineSchema.nullable(),
+});
+export type SideBySideRowDto = z.infer<typeof SideBySideRowSchema>;
+
+export const DiffHunkSchema = z.object({
+  header: z.string(),
+  oldStart: z.number().int().nonnegative(),
+  oldLines: z.number().int().nonnegative(),
+  newStart: z.number().int().nonnegative(),
+  newLines: z.number().int().nonnegative(),
+  lines: z.array(DiffLineSchema),
+  sideBySideRows: z.array(SideBySideRowSchema),
+});
+export type DiffHunkDto = z.infer<typeof DiffHunkSchema>;
+
+export const FileDiffSchema = z.object({
+  filePath: z.string(),
+  oldPath: z.string().nullable(),
+  status: ChangeStatusSchema,
+  isBinary: z.boolean(),
+  hunks: z.array(DiffHunkSchema),
+  additions: z.number().int().nonnegative(),
+  deletions: z.number().int().nonnegative(),
+});
+export type FileDiffDto = z.infer<typeof FileDiffSchema>;
+
+export const ShelfEntrySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  branchName: z.string(),
+  createdAt: z.string(),
+  files: z.array(FileChangeSchema),
+});
+export type ShelfEntryDto = z.infer<typeof ShelfEntrySchema>;
+
+export const CommitDetailsSchema = z.object({
+  commit: CommitSchema,
+  changedFiles: z.array(FileChangeSchema),
+});
+export type CommitDetailsDto = z.infer<typeof CommitDetailsSchema>;
+
+export const WorkspaceSnapshotSchema = z.object({
+  repository: RepositoryInfoSchema,
+  branches: z.array(BranchSchema),
+  tags: z.array(TagSchema),
+  commitGraph: z.array(CommitGraphRowSchema),
+  maxGraphLanes: z.number().int().positive(),
+  changelists: z.array(ChangelistSchema),
+  shelfEntries: z.array(ShelfEntrySchema),
+  totalChangesCount: z.number().int().nonnegative(),
+});
+export type WorkspaceSnapshotDto = z.infer<typeof WorkspaceSnapshotSchema>;
+
+export const RecentRepositorySchema = z.object({
+  name: z.string(),
+  path: z.string(),
+  isDemo: z.boolean(),
+  lastOpenedAt: z.string(),
+});
+export type RecentRepositoryDto = z.infer<typeof RecentRepositorySchema>;
+
+export const InitialWorkspaceStateSchema = z.object({
+  appVersion: z.string(),
+  theme: ThemeModeSchema,
+  activeRepoPath: z.string(),
+  recentRepositories: z.array(RecentRepositorySchema),
+  snapshot: WorkspaceSnapshotSchema,
+});
+export type InitialWorkspaceStateDto = z.infer<typeof InitialWorkspaceStateSchema>;
+
+// Request schemas
+
+export const OpenRepositoryRequestSchema = z.object({
+  repoPath: z.string().trim().min(1, 'Repository path is required'),
+});
+export type OpenRepositoryRequestDto = z.infer<typeof OpenRepositoryRequestSchema>;
+
+export const CommitFilterSchema = z.object({
+  query: z.string().optional(),
+  branch: z.string().optional(),
+  author: z.string().optional(),
+  limit: z.number().int().min(1).max(2000).optional(),
+});
+export type CommitFilterDto = z.infer<typeof CommitFilterSchema>;
+
+export const GetSnapshotRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  filter: CommitFilterSchema.optional(),
+});
+export type GetSnapshotRequestDto = z.infer<typeof GetSnapshotRequestSchema>;
+
+export const GetCommitDetailsRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  commitHash: z.string().trim().min(4),
+});
+export type GetCommitDetailsRequestDto = z.infer<typeof GetCommitDetailsRequestSchema>;
+
+export const GetFileDiffRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  filePath: z.string().trim().min(1),
+  commitHash: z.string().trim().min(4).optional(),
+  staged: z.boolean().optional(),
+  stashRef: z.string().trim().min(1).optional(),
+});
+export type GetFileDiffRequestDto = z.infer<typeof GetFileDiffRequestSchema>;
+
+export const CommitRequestSchema = z
+  .object({
+    repoPath: z.string().trim().min(1),
+    message: z.string().trim().min(1, 'Commit message must not be empty'),
+    paths: z.array(z.string().trim().min(1)),
+    amend: z.boolean().optional(),
+  })
+  .refine((data) => data.amend === true || data.paths.length > 0, {
+    message: 'Select at least one file to commit',
+    path: ['paths'],
+  });
+export type CommitRequestDto = z.infer<typeof CommitRequestSchema>;
+
+export const CommitResultSchema = z.object({
+  commitHash: z.string(),
+  snapshot: WorkspaceSnapshotSchema,
+});
+export type CommitResultDto = z.infer<typeof CommitResultSchema>;
+
+export const CreateChangelistRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  name: z.string().trim().min(1, 'Changelist name must not be empty').max(80),
+});
+export type CreateChangelistRequestDto = z.infer<typeof CreateChangelistRequestSchema>;
+
+export const MoveFileToChangelistRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  filePath: z.string().trim().min(1),
+  targetChangelistId: z.string().trim().min(1),
+});
+export type MoveFileToChangelistRequestDto = z.infer<typeof MoveFileToChangelistRequestSchema>;
+
+export const SetActiveChangelistRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  changelistId: z.string().trim().min(1),
+});
+export type SetActiveChangelistRequestDto = z.infer<typeof SetActiveChangelistRequestSchema>;
+
+export const DeleteChangelistRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  changelistId: z.string().trim().min(1),
+});
+export type DeleteChangelistRequestDto = z.infer<typeof DeleteChangelistRequestSchema>;
+
+export const SetThemeRequestSchema = z.object({
+  theme: ThemeModeSchema,
+});
+export type SetThemeRequestDto = z.infer<typeof SetThemeRequestSchema>;

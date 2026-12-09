@@ -1,0 +1,30 @@
+# Changelog
+
+All notable changes to **GitAnvil** are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Conventional Commits](https://www.conventionalcommits.org/).
+
+## [0.1.0] - 2026-12-09 — Phase 1 (Walking Skeleton)
+
+### Fixed (GUI Hardening — `004-gui-hardening`)
+
+- **DAG Graph & Git Log**: Fixed vertical lane pass-through continuity (`passThroughLanes`), merge-lane color preservation (`convergedFromSlots`), phantom upper lines on tip commits (`hasIncomingEdge: false`), multi-step `ArrowUp`/`ArrowDown` DOM focus tracking, virtualized table rendering via `@tanstack/react-virtual`, and debounced (`180ms`) commit search/author inputs.
+- **State Isolation & Race Safety**: Split `useWorkspaceStore` into isolated per-view diff states (`logDiff` unified, `commitDiff` side-by-side, `shelfDiff` unified), added monotonic sequence guards against stale IPC responses, made `refresh()` reload commit details and open diffs, and wired clickable `Tags` via `jumpToCommit()`.
+- **Commit Panel & Diff Viewer**: Preserved empty user file selection across workspace refreshes (`knownPathsRef`), added `Ctrl+Enter` commit submission, real `Amend` message pre-fill + message-only amend (`paths: []`), real added-line `TODO`/`FIXME` scan (removing the no-op fake lint toggle), `autoFocus`/`Escape` on `+ New Changelist`, hunk index clamping/reset on file change, disabled hunk navigation bounds, and horizontal scrolling (`whitespace-pre`) without mid-token wrapping.
+- **Workbench, Accessibility & Packaging**: Added keyboard navigation (`ArrowUp`/`ArrowDown`/`Enter`) + focus trap + focus restoration in `CommandPalette`, layout-independent `e.code` shortcuts (`Ctrl+K` / Russian `Ctrl+л`, `Alt+9`, `Alt+0`), draggable `SplitHandle` pane dividers, `FilePathLabel` basename-first rendering, interactive `ShelfPanel` diff preview (`stashRef`), `TopToolbar` overflow protection at `1024px`, dynamic `document.title`, theme-aware startup `BrowserWindow` `backgroundColor`, WAI-ARIA states + `:focus-visible` styling, copy-timer cleanup in `CommitDetailsPane`, and `linux.desktop.entry` metadata in `electron-builder.yml`.
+
+### Added
+
+- **Project & Engineering Foundation**:
+  - Spec-Driven Development setup under `openspec/` with 5 canonical specs, RFC 2119 + `GIVEN / WHEN / THEN` validation (`scripts/validate-openspec.mjs`), and archived Phase 1 changes (`001`, `002`, `003`).
+  - Five Architecture Decision Records (`docs/adr/ADR-001`..`ADR-005`), [docs/ARCHITECTURE.md](file:///data/repos/my/GitAnvil/docs/ARCHITECTURE.md), and [docs/PROGRESS.md](file:///data/repos/my/GitAnvil/docs/PROGRESS.md).
+  - Strict TypeScript, ESLint Hexagonal/DDD architectural boundary rules (`eslint.config.mjs`), Prettier, Vitest + React Testing Library, and dual-OS GitHub Actions CI (`ubuntu-latest`, `windows-latest`).
+- **Pure DDD Core (`src/core/`) & Shared IPC (`src/shared/`)**:
+  - Bounded Contexts `repository`, `history`, `changes`, and `branches`.
+  - Deterministic multi-lane `DagLayoutService`, `ChangelistManager` aggregate (create, move, set active, delete), `CommitMessage`, `BranchRef`, `CommitHash`, `RepoPath` (POSIX, Windows drive roots, UNC shares).
+  - Typed `Result<T, E>` kernel and Zod-validated IPC schemas.
+- **Infrastructure & Electron Shell (`src/infrastructure/`, `src/main/`, `src/preload/`)**:
+  - Safe `GitCliRunner` (`execFile`, `shell: false`, `core.quotepath=false`, Windows Git discovery fallback) and `GitCliAdapter` (with OS-independent `readUntrackedFileDiff`).
+  - Pre-seeded interactive `DemoRepositoryAdapter` with true parent-pointer branch filtering and in-memory committing.
+  - Persistent `JsonWorkspaceStore` and sandboxed `BrowserWindow` (`contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`) with `electron-builder.yml` for Linux (`AppImage`, `deb`) and Windows (`nsis`, `portable`).
+- **Workbench UI (`src/renderer/`)**:
+  - Dark & Light themes, `TopToolbar`, `ToolStripe`, `StatusBar`, `CommandPalette` (`Ctrl+K`).
+  - `BranchesPane` (`HEAD`, `Local`, `Remote`, `Tags`), `GitLogView` (column headers, keyboard navigation, SVG DAG, filters, `CommitDetailsPane`), `CommitPanel` (Changelists with group toggles & deletion, `Amend`, `72`-char subject counter), `DiffViewer` (`Side-by-Side` & `Unified`), and `ShelfPanel`.

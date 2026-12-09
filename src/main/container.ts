@@ -1,0 +1,226 @@
+import type { Branch } from '@core/branches/domain/entities/Branch';
+import type { ShelfEntry } from '@core/branches/domain/entities/ShelfEntry';
+import type { Tag } from '@core/branches/domain/entities/Tag';
+import type { Changelist } from '@core/changes/domain/aggregates/ChangelistManager';
+import {
+  CreateCommitUseCase,
+  type CreateCommitInput,
+  type CreateCommitOutput,
+} from '@core/changes/application/CreateCommitUseCase';
+import {
+  GetFileDiffUseCase,
+  type GetFileDiffInput,
+} from '@core/changes/application/GetFileDiffUseCase';
+import { ManageChangelistUseCase } from '@core/changes/application/ManageChangelistUseCase';
+import type { FileChange } from '@core/changes/domain/entities/FileChange';
+import type { FileDiff } from '@core/changes/domain/entities/FileDiff';
+import type { Commit, CommitDetails, CommitFilter } from '@core/history/domain/entities/Commit';
+import {
+  GetWorkspaceSnapshotUseCase,
+  type WorkspaceSnapshot,
+} from '@core/repository/application/GetWorkspaceSnapshotUseCase';
+import type { RepositoryInfo } from '@core/repository/domain/entities/RepositoryInfo';
+import type {
+  CommitChangesInput,
+  GetFileDiffOptions,
+  GitRepositoryPort,
+} from '@core/repository/domain/ports/GitRepositoryPort';
+import type {
+  RecentRepositoryRecord,
+  WorkspaceTheme,
+} from '@core/repository/domain/ports/WorkspaceStorePort';
+import { DEMO_REPO_NAME, DEMO_REPO_PATH } from '@core/repository/domain/value-objects/RepoPath';
+import { DemoRepositoryAdapter } from '@infra/fixtures/DemoRepositoryAdapter';
+import { GitCliAdapter } from '@infra/git/GitCliAdapter';
+import { JsonWorkspaceStore } from '@infra/persistence/JsonWorkspaceStore';
+import type { InitialWorkspaceStateDto } from '@shared/ipc/schemas';
+import type { AppError } from '@shared/kernel/errors';
+import { isErr, ok, type Result } from '@shared/kernel/result';
+
+class RoutingGitRepositoryAdapter implements GitRepositoryPort {
+  constructor(
+    private readonly demoAdapter: DemoRepositoryAdapter,
+    private readonly cliAdapter: GitCliAdapter,
+  ) {}
+
+  private resolve(repoPath: string): GitRepositoryPort {
+    return repoPath.startsWith('demo://') ? this.demoAdapter : this.cliAdapter;
+  }
+
+  isValidRepository(repoPath: string): Promise<Result<boolean, AppError>> {
+    return this.resolve(repoPath).isValidRepository(repoPath);
+  }
+
+  getRepositoryInfo(repoPath: string): Promise<Result<RepositoryInfo, AppError>> {
+    return this.resolve(repoPath).getRepositoryInfo(repoPath);
+  }
+
+  getBranches(repoPath: string): Promise<Result<Branch[], AppError>> {
+    return this.resolve(repoPath).getBranches(repoPath);
+  }
+
+  getTags(repoPath: string): Promise<Result<Tag[], AppError>> {
+    return this.resolve(repoPath).getTags(repoPath);
+  }
+
+  getCommitLog(repoPath: string, filter?: CommitFilter): Promise<Result<Commit[], AppError>> {
+    return this.resolve(repoPath).getCommitLog(repoPath, filter);
+  }
+
+  getCommitDetails(repoPath: string, commitHash: string): Promise<Result<CommitDetails, AppError>> {
+    return this.resolve(repoPath).getCommitDetails(repoPath, commitHash);
+  }
+
+  getWorkingTreeChanges(repoPath: string): Promise<Result<FileChange[], AppError>> {
+    return this.resolve(repoPath).getWorkingTreeChanges(repoPath);
+  }
+
+  getFileDiff(
+    repoPath: string,
+    filePath: string,
+    options?: GetFileDiffOptions,
+  ): Promise<Result<FileDiff, AppError>> {
+    return this.resolve(repoPath).getFileDiff(repoPath, filePath, options);
+  }
+
+  getShelfEntries(repoPath: string): Promise<Result<ShelfEntry[], AppError>> {
+    return this.resolve(repoPath).getShelfEntries(repoPath);
+  }
+
+  commitChanges(repoPath: string, input: CommitChangesInput): Promise<Result<string, AppError>> {
+    return this.resolve(repoPath).commitChanges(repoPath, input);
+  }
+}
+
+export interface AppContainer {
+  getInitialState(): Promise<Result<InitialWorkspaceStateDto, AppError>>;
+  openRepository(repoPath: string): Promise<Result<WorkspaceSnapshot, AppError>>;
+  switchToDemo(): Promise<Result<WorkspaceSnapshot, AppError>>;
+  setTheme(theme: WorkspaceTheme): Promise<Result<WorkspaceTheme, AppError>>;
+  getSnapshot(
+    repoPath: string,
+    filter?: CommitFilter,
+  ): Promise<Result<WorkspaceSnapshot, AppError>>;
+  getCommitDetails(repoPath: string, commitHash: string): Promise<Result<CommitDetails, AppError>>;
+  getFileDiff(input: GetFileDiffInput): Promise<Result<FileDiff, AppError>>;
+  commitChanges(input: CreateCommitInput): Promise<Result<CreateCommitOutput, AppError>>;
+  createChangelist(repoPath: string, name: string): Promise<Result<Changelist[], AppError>>;
+  moveFileToChangelist(
+    repoPath: string,
+    filePath: string,
+    targetChangelistId: string,
+  ): Promise<Result<Changelist[], AppError>>;
+  setActiveChangelist(
+    repoPath: string,
+    changelistId: string,
+  ): Promise<Result<Changelist[], AppError>>;
+  deleteChangelist(repoPath: string, changelistId: string): Promise<Result<Changelist[], AppError>>;
+}
+
+export function createAppContainer(workspaceFilePath: string, appVersion: string): AppContainer {
+  const demoAdapter = new DemoRepositoryAdapter();
+  const cliAdapter = new GitCliAdapter();
+  const gitAdapter = new RoutingGitRepositoryAdapter(demoAdapter, cliAdapter);
+  const store = new JsonWorkspaceStore(workspaceFilePath);
+
+  const getWorkspaceSnapshot = new GetWorkspaceSnapshotUseCase(gitAdapter, store);
+  const getFileDiffUseCase = new GetFileDiffUseCase(gitAdapter);
+  const createCommitUseCase = new CreateCommitUseCase(gitAdapter, getWorkspaceSnapshot);
+  const manageChangelistUseCase = new ManageChangelistUseCase(gitAdapter, store);
+
+  async function openAndRecord(repoPath: string): Promise<Result<WorkspaceSnapshot, AppError>> {
+    const snapshotRes = await getWorkspaceSnapshot.execute(repoPath);
+    if (isErr(snapshotRes)) {
+      return snapshotRes;
+    }
+
+    const record: RecentRepositoryRecord = {
+      name: snapshotRes.value.repository.name,
+      path: snapshotRes.value.repository.path,
+      isDemo: snapshotRes.value.repository.isDemo,
+      lastOpenedAt: new Date().toISOString(),
+    };
+    await store.addRecentRepository(record);
+    return snapshotRes;
+  }
+
+  return {
+    async getInitialState(): Promise<Result<InitialWorkspaceStateDto, AppError>> {
+      const persisted = await store.loadState();
+      let targetPath = persisted.activeRepoPath || DEMO_REPO_PATH;
+      let snapshotRes = await getWorkspaceSnapshot.execute(targetPath);
+
+      if (isErr(snapshotRes)) {
+        // Fallback cleanly to Demo Workspace if last opened folder was moved or deleted
+        targetPath = DEMO_REPO_PATH;
+        snapshotRes = await getWorkspaceSnapshot.execute(DEMO_REPO_PATH);
+        if (isErr(snapshotRes)) {
+          return snapshotRes;
+        }
+      }
+
+      const recentRepositories =
+        persisted.recentRepositories.length > 0
+          ? [...persisted.recentRepositories]
+          : [
+              {
+                name: DEMO_REPO_NAME,
+                path: DEMO_REPO_PATH,
+                isDemo: true,
+                lastOpenedAt: new Date().toISOString(),
+              },
+            ];
+
+      return ok({
+        appVersion,
+        theme: persisted.theme,
+        activeRepoPath: targetPath,
+        recentRepositories,
+        snapshot: snapshotRes.value as InitialWorkspaceStateDto['snapshot'],
+      });
+    },
+
+    openRepository: openAndRecord,
+
+    async switchToDemo(): Promise<Result<WorkspaceSnapshot, AppError>> {
+      return openAndRecord(DEMO_REPO_PATH);
+    },
+
+    async setTheme(theme: WorkspaceTheme): Promise<Result<WorkspaceTheme, AppError>> {
+      const saved = await store.setTheme(theme);
+      return ok(saved);
+    },
+
+    getSnapshot(repoPath: string, filter?: CommitFilter) {
+      return getWorkspaceSnapshot.execute(repoPath, filter);
+    },
+
+    getCommitDetails(repoPath: string, commitHash: string) {
+      return gitAdapter.getCommitDetails(repoPath, commitHash);
+    },
+
+    getFileDiff(input: GetFileDiffInput) {
+      return getFileDiffUseCase.execute(input);
+    },
+
+    commitChanges(input: CreateCommitInput) {
+      return createCommitUseCase.execute(input);
+    },
+
+    createChangelist(repoPath: string, name: string) {
+      return manageChangelistUseCase.createChangelist(repoPath, name);
+    },
+
+    moveFileToChangelist(repoPath: string, filePath: string, targetChangelistId: string) {
+      return manageChangelistUseCase.moveFile(repoPath, filePath, targetChangelistId);
+    },
+
+    setActiveChangelist(repoPath: string, changelistId: string) {
+      return manageChangelistUseCase.setActive(repoPath, changelistId);
+    },
+
+    deleteChangelist(repoPath: string, changelistId: string) {
+      return manageChangelistUseCase.deleteChangelist(repoPath, changelistId);
+    },
+  };
+}

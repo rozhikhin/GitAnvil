@@ -1,0 +1,155 @@
+// @vitest-environment jsdom
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { GitLogView } from '@renderer/features/log/GitLogView';
+import type { CommitDetailsDto, CommitGraphRowDto } from '@shared/ipc/schemas';
+
+const rows: CommitGraphRowDto[] = [
+  {
+    commit: {
+      hash: 'aaaa1111bbbb2222',
+      shortHash: 'aaaa111',
+      parentHashes: ['bbbb2222cccc3333'],
+      authorName: 'Alex Mercer',
+      authorEmail: 'alex@gitanvil.dev',
+      authoredAt: '2026-12-09T12:00:00Z',
+      subject: 'feat: render SVG DAG',
+      body: 'Details body',
+      refs: [{ name: 'main', kind: 'head' }],
+    },
+    lane: 0,
+    colorIndex: 0,
+    hasIncomingEdge: false,
+    activeLanes: [0],
+    passThroughLanes: [],
+    convergedFromLanes: [],
+    convergedFromSlots: [],
+    edgesToParents: [
+      {
+        fromLane: 0,
+        toLane: 0,
+        colorIndex: 0,
+        kind: 'straight',
+        targetHash: 'bbbb2222cccc3333',
+      },
+    ],
+  },
+  {
+    commit: {
+      hash: 'bbbb2222cccc3333',
+      shortHash: 'bbbb222',
+      parentHashes: ['cccc3333dddd4444'],
+      authorName: 'Marcus Chen',
+      authorEmail: 'marcus@gitanvil.dev',
+      authoredAt: '2026-12-08T15:00:00Z',
+      subject: 'fix: diff hunk reset',
+      body: '',
+      refs: [],
+    },
+    lane: 0,
+    colorIndex: 0,
+    hasIncomingEdge: true,
+    activeLanes: [0],
+    passThroughLanes: [],
+    convergedFromLanes: [],
+    convergedFromSlots: [],
+    edgesToParents: [
+      {
+        fromLane: 0,
+        toLane: 0,
+        colorIndex: 0,
+        kind: 'straight',
+        targetHash: 'cccc3333dddd4444',
+      },
+    ],
+  },
+  {
+    commit: {
+      hash: 'cccc3333dddd4444',
+      shortHash: 'cccc333',
+      parentHashes: [],
+      authorName: 'Elena Vance',
+      authorEmail: 'elena@gitanvil.dev',
+      authoredAt: '2026-12-08T10:00:00Z',
+      subject: 'chore: initial commit',
+      body: '',
+      refs: [],
+    },
+    lane: 0,
+    colorIndex: 0,
+    hasIncomingEdge: true,
+    activeLanes: [],
+    passThroughLanes: [],
+    convergedFromLanes: [],
+    convergedFromSlots: [],
+    edgesToParents: [],
+  },
+];
+
+const details: CommitDetailsDto = {
+  commit: rows[0]!.commit,
+  changedFiles: [
+    {
+      path: 'src/CommitGraphSvg.tsx',
+      oldPath: null,
+      status: 'added',
+      staged: true,
+      unstaged: false,
+      insertions: 40,
+      deletions: 0,
+    },
+  ],
+};
+
+describe('GitLogView', () => {
+  it('renders commit rows, ref pills, commit details, and supports multi-step ArrowDown keyboard navigation', async () => {
+    const user = userEvent.setup();
+    const onSelectCommit = vi.fn();
+    const onFilterChange = vi.fn();
+    const onSelectCommitFile = vi.fn();
+
+    render(
+      <GitLogView
+        rows={rows}
+        maxGraphLanes={1}
+        filter={{}}
+        selectedCommitHash="aaaa1111bbbb2222"
+        commitDetails={details}
+        selectedDiffFile={null}
+        activeDiff={null}
+        diffViewMode="unified"
+        onFilterChange={onFilterChange}
+        onSelectCommit={onSelectCommit}
+        onSelectCommitFile={onSelectCommitFile}
+        onDiffModeChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getAllByText('feat: render SVG DAG').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('main').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('aaaa1111bbbb2222')).toBeInTheDocument();
+    expect(screen.getByText('Author')).toBeInTheDocument();
+    expect(screen.getByText('Hash')).toBeInTheDocument();
+    expect(screen.getByText('CommitGraphSvg.tsx')).toBeInTheDocument();
+
+    // Two consecutive ArrowDown presses move DOM focus and selection row 0 -> row 1 -> row 2
+    const tableRows = screen.getAllByRole('row');
+    tableRows[0]!.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(onSelectCommit).toHaveBeenNthCalledWith(1, 'bbbb2222cccc3333');
+    expect(document.activeElement).toBe(tableRows[1]);
+
+    await user.keyboard('{ArrowDown}');
+    expect(onSelectCommit).toHaveBeenNthCalledWith(2, 'cccc3333dddd4444');
+    expect(document.activeElement).toBe(tableRows[2]);
+
+    await user.click(screen.getByText('CommitGraphSvg.tsx'));
+    expect(onSelectCommitFile).toHaveBeenCalledWith('src/CommitGraphSvg.tsx', 'aaaa1111bbbb2222');
+
+    await user.type(screen.getByLabelText('Search commits'), 'dag');
+    await vi.waitFor(() => {
+      expect(onFilterChange).toHaveBeenCalledWith({ query: 'dag' });
+    });
+  });
+});

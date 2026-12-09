@@ -1,0 +1,452 @@
+import { readFile, stat } from 'node:fs/promises';
+import { basename, resolve, sep } from 'node:path';
+import type { Branch } from '@core/branches/domain/entities/Branch';
+import type { ShelfEntry } from '@core/branches/domain/entities/ShelfEntry';
+import type { Tag } from '@core/branches/domain/entities/Tag';
+import {
+  buildSideBySideRows,
+  type DiffLine,
+  type FileDiff,
+} from '@core/changes/domain/entities/FileDiff';
+import type { ChangeStatus, FileChange } from '@core/changes/domain/entities/FileChange';
+import type { Commit, CommitDetails, CommitFilter } from '@core/history/domain/entities/Commit';
+import type { RepositoryInfo } from '@core/repository/domain/entities/RepositoryInfo';
+import type {
+  CommitChangesInput,
+  GetFileDiffOptions,
+  GitRepositoryPort,
+} from '@core/repository/domain/ports/GitRepositoryPort';
+import { RepoPath } from '@core/repository/domain/value-objects/RepoPath';
+import {
+  notAGitRepositoryError,
+  repositoryNotFoundError,
+  validationError,
+  type AppError,
+} from '@shared/kernel/errors';
+import { err, isErr, ok, type Result } from '@shared/kernel/result';
+import { GitCliRunner } from './GitCliRunner';
+import {
+  GIT_BRANCH_FORMAT,
+  GIT_TAG_FORMAT,
+  parseGitBranches,
+  parseGitTags,
+} from './parsers/GitBranchParser';
+import { parseGitDiff } from './parsers/GitDiffParser';
+import { GIT_LOG_FORMAT, parseGitLog } from './parsers/GitLogParser';
+import { parseGitStatus } from './parsers/GitStatusParser';
+
+export class GitCliAdapter implements GitRepositoryPort {
+  constructor(private readonly runner: GitCliRunner = new GitCliRunner()) {}
+
+  async isValidRepository(repoPath: string): Promise<Result<boolean, AppError>> {
+    try {
+      const info = await stat(repoPath);
+      if (!info.isDirectory()) {
+        return err(repositoryNotFoundError(repoPath));
+      }
+    } catch {
+      return err(repositoryNotFoundError(repoPath));
+    }
+
+    const res = await this.runner.run(['rev-parse', '--is-inside-work-tree'], { cwd: repoPath });
+    if (isErr(res) || res.value.stdout.trim() !== 'true') {
+      return err(notAGitRepositoryError(repoPath));
+    }
+    return ok(true);
+  }
+
+  async getRepositoryInfo(repoPath: string): Promise<Result<RepositoryInfo, AppError>> {
+    const statusRes = await this.runner.run(['status', '--porcelain=v2', '--branch', '-z'], {
+      cwd: repoPath,
+    });
+    if (isErr(statusRes)) {
+      return statusRes;
+    }
+
+    const parsed = parseGitStatus(statusRes.value.stdout);
+    const repoPathObj = RepoPath.create(repoPath);
+    const repoName = !isErr(repoPathObj)
+      ? repoPathObj.value.basename
+      : basename(repoPath) || repoPath;
+    return ok({
+      id: repoPath,
+      name: repoName,
+      path: repoPath,
+      isDemo: false,
+      currentBranch: parsed.branch.head,
+      headCommitHash: parsed.branch.oid,
+      isDetachedHead: parsed.branch.isDetached,
+      ahead: parsed.branch.ahead,
+      behind: parsed.branch.behind,
+    });
+  }
+
+  async getBranches(repoPath: string): Promise<Result<Branch[], AppError>> {
+    const res = await this.runner.run(
+      ['for-each-ref', `--format=${GIT_BRANCH_FORMAT}`, 'refs/heads', 'refs/remotes'],
+      { cwd: repoPath },
+    );
+    if (isErr(res)) return res;
+    return ok(parseGitBranches(res.value.stdout));
+  }
+
+  async getTags(repoPath: string): Promise<Result<Tag[], AppError>> {
+    const res = await this.runner.run(
+      ['for-each-ref', '--sort=-creatordate', `--format=${GIT_TAG_FORMAT}`, 'refs/tags'],
+      { cwd: repoPath },
+    );
+    if (isErr(res)) return res;
+    return ok(parseGitTags(res.value.stdout));
+  }
+
+  async getCommitLog(repoPath: string, filter?: CommitFilter): Promise<Result<Commit[], AppError>> {
+    const hasCommits = await this.runner.run(['rev-parse', '--verify', 'HEAD'], {
+      cwd: repoPath,
+    });
+    if (isErr(hasCommits)) {
+      // Unborn repository with zero commits yet
+      return ok([]);
+    }
+
+    const limit = filter?.limit ?? 200;
+    const args = ['log', `--max-count=${limit}`, '--date-order', `--format=${GIT_LOG_FORMAT}`];
+
+    if (filter?.branch && filter.branch.trim().length > 0) {
+      args.push(filter.branch.trim());
+    } else {
+      args.push('--all');
+    }
+
+    if (filter?.author && filter.author.trim().length > 0) {
+      args.push(`--author=${filter.author.trim()}`);
+    }
+
+    if (filter?.query && filter.query.trim().length > 0) {
+      args.push('--regexp-ignore-case', `--grep=${filter.query.trim()}`);
+    }
+
+    const res = await this.runner.run(args, { cwd: repoPath });
+    if (isErr(res)) return res;
+
+    let commits = parseGitLog(res.value.stdout);
+    if (filter?.query && filter.query.trim().length > 0) {
+      const q = filter.query.trim().toLowerCase();
+      // Also match short/full hash or author if grep missed it
+      if (commits.length === 0) {
+        const fallbackRes = await this.runner.run(
+          ['log', `--max-count=${limit}`, '--date-order', `--format=${GIT_LOG_FORMAT}`, '--all'],
+          { cwd: repoPath },
+        );
+        if (!isErr(fallbackRes)) {
+          commits = parseGitLog(fallbackRes.value.stdout).filter(
+            (c) =>
+              c.hash.toLowerCase().includes(q) ||
+              c.subject.toLowerCase().includes(q) ||
+              c.body.toLowerCase().includes(q) ||
+              c.authorName.toLowerCase().includes(q),
+          );
+        }
+      }
+    }
+
+    return ok(commits);
+  }
+
+  async getCommitDetails(
+    repoPath: string,
+    commitHash: string,
+  ): Promise<Result<CommitDetails, AppError>> {
+    const logRes = await this.runner.run(
+      ['log', '-n', '1', `--format=${GIT_LOG_FORMAT}`, commitHash],
+      { cwd: repoPath },
+    );
+    if (isErr(logRes)) return logRes;
+
+    const parsedCommits = parseGitLog(logRes.value.stdout);
+    const commit = parsedCommits[0];
+    if (!commit) {
+      return err(notAGitRepositoryError(repoPath));
+    }
+
+    const filesRes = await this.runner.run(
+      [
+        'diff-tree',
+        '--no-commit-id',
+        '--name-status',
+        '-r',
+        '-m',
+        '--first-parent',
+        '--root',
+        '-z',
+        commitHash,
+      ],
+      { cwd: repoPath },
+    );
+    if (isErr(filesRes)) return filesRes;
+
+    const changedFiles = this.parseNameStatusZ(filesRes.value.stdout);
+    return ok({ commit, changedFiles });
+  }
+
+  async getWorkingTreeChanges(repoPath: string): Promise<Result<FileChange[], AppError>> {
+    const res = await this.runner.run(['status', '--porcelain=v2', '--branch', '-z'], {
+      cwd: repoPath,
+    });
+    if (isErr(res)) return res;
+    return ok(parseGitStatus(res.value.stdout).changes);
+  }
+
+  async getFileDiff(
+    repoPath: string,
+    filePath: string,
+    options?: GetFileDiffOptions,
+  ): Promise<Result<FileDiff, AppError>> {
+    if (options?.stashRef) {
+      const res = await this.runner.run(['stash', 'show', '-p', options.stashRef, '--', filePath], {
+        cwd: repoPath,
+      });
+      if (isErr(res)) return res;
+      return ok(parseGitDiff(filePath, res.value.stdout, 'modified'));
+    }
+
+    if (options?.commitHash) {
+      const res = await this.runner.run(
+        [
+          'show',
+          '--format=',
+          '--patch',
+          '-m',
+          '--first-parent',
+          options.commitHash,
+          '--',
+          filePath,
+        ],
+        { cwd: repoPath },
+      );
+      if (isErr(res)) return res;
+      return ok(parseGitDiff(filePath, res.value.stdout, 'modified'));
+    }
+
+    const containedPath = this.resolveContainedFilePath(repoPath, filePath);
+    if (isErr(containedPath)) {
+      return containedPath;
+    }
+
+    const statusRes = await this.getWorkingTreeChanges(repoPath);
+    const matching = !isErr(statusRes)
+      ? statusRes.value.find((f) => f.path === filePath)
+      : undefined;
+
+    if (matching?.status === 'untracked') {
+      return this.readUntrackedFileDiff(containedPath.value, filePath);
+    }
+
+    const diffArgs = options?.staged
+      ? ['diff', '--cached', '--', filePath]
+      : ['diff', 'HEAD', '--', filePath];
+
+    let diffRes = await this.runner.run(diffArgs, { cwd: repoPath });
+    if (isErr(diffRes)) {
+      // Unborn repository without HEAD: compare index against empty tree
+      diffRes = await this.runner.run(['diff', '--cached', '--', filePath], { cwd: repoPath });
+      if (isErr(diffRes)) return diffRes;
+    }
+
+    return ok(
+      parseGitDiff(
+        filePath,
+        diffRes.value.stdout,
+        matching?.status ?? 'modified',
+        matching?.oldPath ?? null,
+      ),
+    );
+  }
+
+  async getShelfEntries(repoPath: string): Promise<Result<ShelfEntry[], AppError>> {
+    const res = await this.runner.run(['stash', 'list', '--format=%gd\t%gs\t%aI'], {
+      cwd: repoPath,
+    });
+    if (isErr(res)) {
+      return ok([]);
+    }
+
+    const lines = res.value.stdout
+      .replace(/\r\n/g, '\n')
+      .split('\n')
+      .filter((line) => line.trim().length > 0);
+    const entries: ShelfEntry[] = [];
+
+    for (const line of lines.slice(0, 20)) {
+      const [id, message, createdAt] = line.split('\t');
+      if (!id) continue;
+
+      const filesRes = await this.runner.run(['stash', 'show', '--name-status', '-z', id], {
+        cwd: repoPath,
+      });
+      const files = !isErr(filesRes) ? this.parseNameStatusZ(filesRes.value.stdout) : [];
+
+      entries.push({
+        id,
+        name: message ?? id,
+        branchName: 'stash',
+        createdAt: createdAt ?? new Date().toISOString(),
+        files,
+      });
+    }
+
+    return ok(entries);
+  }
+
+  async commitChanges(
+    repoPath: string,
+    input: CommitChangesInput,
+  ): Promise<Result<string, AppError>> {
+    if (input.paths.length > 0) {
+      const addRes = await this.runner.run(['add', '-A', '--', ...input.paths], { cwd: repoPath });
+      if (isErr(addRes)) return addRes;
+    }
+
+    const commitArgs = ['commit', '-m', input.message];
+    if (input.amend) {
+      commitArgs.push('--amend');
+    }
+    if (input.paths.length > 0) {
+      commitArgs.push('--only', '--', ...input.paths);
+    }
+
+    const commitRes = await this.runner.run(commitArgs, { cwd: repoPath });
+    if (isErr(commitRes)) return commitRes;
+
+    const headRes = await this.runner.run(['rev-parse', 'HEAD'], { cwd: repoPath });
+    if (isErr(headRes)) return headRes;
+
+    return ok(headRes.value.stdout.trim());
+  }
+
+  private parseNameStatusZ(raw: string): FileChange[] {
+    const tokens = raw.split('\0').filter((t) => t.length > 0);
+    const files: FileChange[] = [];
+
+    for (let i = 0; i < tokens.length; i++) {
+      const statusToken = tokens[i];
+      if (!statusToken) continue;
+
+      const code = statusToken[0] ?? 'M';
+      if (code === 'R' || code === 'C') {
+        const oldPath = tokens[i + 1] ?? null;
+        const newPath = tokens[i + 2] ?? '';
+        i += 2;
+        if (!newPath) continue;
+        files.push({
+          path: newPath,
+          oldPath,
+          status: 'renamed',
+          staged: true,
+          unstaged: false,
+          insertions: null,
+          deletions: null,
+        });
+        continue;
+      }
+
+      const filePath = tokens[i + 1] ?? '';
+      i += 1;
+      if (!filePath) continue;
+
+      let status: ChangeStatus = 'modified';
+      if (code === 'A') status = 'added';
+      else if (code === 'D') status = 'deleted';
+      else if (code === 'U') status = 'conflicted';
+
+      files.push({
+        path: filePath,
+        oldPath: null,
+        status,
+        staged: true,
+        unstaged: false,
+        insertions: null,
+        deletions: null,
+      });
+    }
+
+    return files;
+  }
+
+  private resolveContainedFilePath(repoPath: string, filePath: string): Result<string, AppError> {
+    const absRepo = resolve(repoPath);
+    const segments = filePath.split(/[\\/]/).filter((s) => s.length > 0);
+    const absFile = resolve(absRepo, ...segments);
+
+    if (absFile !== absRepo && !absFile.startsWith(absRepo + sep)) {
+      return err(validationError(`File path escapes repository root: ${filePath}`));
+    }
+    return ok(absFile);
+  }
+
+  private async readUntrackedFileDiff(
+    absFilePath: string,
+    filePath: string,
+  ): Promise<Result<FileDiff, AppError>> {
+    try {
+      const buffer = await readFile(absFilePath);
+      const sampleLen = Math.min(buffer.length, 8192);
+      for (let i = 0; i < sampleLen; i++) {
+        if (buffer[i] === 0) {
+          return ok({
+            filePath,
+            oldPath: null,
+            status: 'untracked',
+            isBinary: true,
+            hunks: [],
+            additions: 0,
+            deletions: 0,
+          });
+        }
+      }
+
+      const normalized = buffer.toString('utf8').replace(/\r\n/g, '\n');
+      if (normalized.length === 0) {
+        return ok({
+          filePath,
+          oldPath: null,
+          status: 'untracked',
+          isBinary: false,
+          hunks: [],
+          additions: 0,
+          deletions: 0,
+        });
+      }
+
+      const content = normalized.endsWith('\n') ? normalized.slice(0, -1) : normalized;
+      const rawLines = content.split('\n');
+      const diffLines: DiffLine[] = rawLines.map((line, index) => ({
+        kind: 'add',
+        oldLineNumber: null,
+        newLineNumber: index + 1,
+        content: line,
+      }));
+
+      return ok({
+        filePath,
+        oldPath: null,
+        status: 'untracked',
+        isBinary: false,
+        hunks: [
+          {
+            header: `@@ -0,0 +1,${rawLines.length} @@`,
+            oldStart: 0,
+            oldLines: 0,
+            newStart: 1,
+            newLines: rawLines.length,
+            lines: diffLines,
+            sideBySideRows: buildSideBySideRows(diffLines),
+          },
+        ],
+        additions: rawLines.length,
+        deletions: 0,
+      });
+    } catch (cause) {
+      return err(validationError(`Unable to read untracked file: ${filePath}`, String(cause)));
+    }
+  }
+}

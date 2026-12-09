@@ -1,0 +1,21 @@
+schema: spec-driven
+
+context: |
+  Project: GitAnvil — Cross-platform desktop Git client
+  Tech stack: Electron, React 19, TypeScript (strict), electron-vite, Tailwind CSS, Zustand
+  Architecture: DDD (Bounded Contexts: repository, history, changes, branches) + Hexagonal (Ports & Adapters)
+  Testing: Vitest (unit, real Git integration, React Testing Library UI)
+  Security: contextIsolation=true, sandbox=true, nodeIntegration=false, Zod IPC validation, execFile with shell=false
+
+rules:
+  proposal:
+    - State clear motivation, affected Bounded Contexts, and rollback considerations
+  specs:
+    - Use RFC 2119 normative keywords (SHALL, MUST) for every requirement
+    - Use GIVEN / WHEN / THEN format for every behavioral scenario
+    - Reference Ubiquitous Language domain terms consistently
+  design:
+    - Enforce Hexagonal dependency boundaries (src/core has zero Electron, Node, or React imports)
+  tasks:
+    - Follow TDD Red -> Green -> Refactor ordering
+    - End every task group with an explicit verification command
