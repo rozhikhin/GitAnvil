@@ -68,6 +68,16 @@ import type { ConflictFileDetails } from '@core/changes/domain/entities/Conflict
 import type { FileChange } from '@core/changes/domain/entities/FileChange';
 import type { FileDiff } from '@core/changes/domain/entities/FileDiff';
 import type { Commit, CommitDetails, CommitFilter } from '@core/history/domain/entities/Commit';
+import type { FileBlameResult } from '@core/history/domain/entities/FileBlame';
+import type { FileHistoryResult } from '@core/history/domain/entities/FileHistory';
+import {
+  GetFileBlameUseCase,
+  type GetFileBlameInput,
+} from '@core/history/application/GetFileBlameUseCase';
+import {
+  GetFileHistoryUseCase,
+  type GetFileHistoryInput,
+} from '@core/history/application/GetFileHistoryUseCase';
 import {
   GetWorkspaceSnapshotUseCase,
   type WorkspaceSnapshot,
@@ -154,6 +164,22 @@ class RoutingGitRepositoryAdapter implements GitRepositoryPort {
     options?: GetFileDiffOptions,
   ): Promise<Result<FileDiff, AppError>> {
     return this.resolve(repoPath).getFileDiff(repoPath, filePath, options);
+  }
+
+  getFileHistory(
+    repoPath: string,
+    filePath: string,
+    limit?: number,
+  ): Promise<Result<FileHistoryResult, AppError>> {
+    return this.resolve(repoPath).getFileHistory(repoPath, filePath, limit);
+  }
+
+  getFileBlame(
+    repoPath: string,
+    filePath: string,
+    commitHash?: string,
+  ): Promise<Result<FileBlameResult, AppError>> {
+    return this.resolve(repoPath).getFileBlame(repoPath, filePath, commitHash);
   }
 
   getShelfEntries(repoPath: string): Promise<Result<ShelfEntry[], AppError>> {
@@ -319,6 +345,8 @@ export interface AppContainer {
   ): Promise<Result<WorkspaceSnapshot, AppError>>;
   getCommitDetails(repoPath: string, commitHash: string): Promise<Result<CommitDetails, AppError>>;
   getFileDiff(input: GetFileDiffInput): Promise<Result<FileDiff, AppError>>;
+  getFileHistory(input: GetFileHistoryInput): Promise<Result<FileHistoryResult, AppError>>;
+  getFileBlame(input: GetFileBlameInput): Promise<Result<FileBlameResult, AppError>>;
   commitChanges(input: CreateCommitInput): Promise<Result<CreateCommitOutput, AppError>>;
   checkout(input: CheckoutUseCaseInput): Promise<Result<BranchOperationOutput, AppError>>;
   createBranch(input: CreateBranchUseCaseInput): Promise<Result<BranchOperationOutput, AppError>>;
@@ -382,6 +410,8 @@ export function createAppContainer(workspaceFilePath: string, appVersion: string
 
   const getWorkspaceSnapshot = new GetWorkspaceSnapshotUseCase(gitAdapter, store);
   const getFileDiffUseCase = new GetFileDiffUseCase(gitAdapter);
+  const getFileHistoryUseCase = new GetFileHistoryUseCase(gitAdapter);
+  const getFileBlameUseCase = new GetFileBlameUseCase(gitAdapter);
   const createCommitUseCase = new CreateCommitUseCase(gitAdapter, getWorkspaceSnapshot);
   const manageChangelistUseCase = new ManageChangelistUseCase(gitAdapter, store);
   const checkoutUseCase = new CheckoutUseCase(gitAdapter, getWorkspaceSnapshot);
@@ -468,6 +498,14 @@ export function createAppContainer(workspaceFilePath: string, appVersion: string
 
     getFileDiff(input: GetFileDiffInput) {
       return getFileDiffUseCase.execute(input);
+    },
+
+    getFileHistory(input: GetFileHistoryInput) {
+      return getFileHistoryUseCase.execute(input);
+    },
+
+    getFileBlame(input: GetFileBlameInput) {
+      return getFileBlameUseCase.execute(input);
     },
 
     commitChanges(input: CreateCommitInput) {

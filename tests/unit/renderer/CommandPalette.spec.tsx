@@ -138,6 +138,8 @@ describe('CommandPalette', () => {
   it('exposes Resolve Merge Conflicts and Continue operation commands when active', async () => {
     const user = userEvent.setup();
     const onOpenInteractiveRebase = vi.fn();
+    const onOpenFileHistory = vi.fn();
+    const onOpenFileBlame = vi.fn();
     const onOpenConflictResolver = vi.fn();
     const onContinueOperation = vi.fn();
     const onSkipOperation = vi.fn();
@@ -146,6 +148,7 @@ describe('CommandPalette', () => {
       <CommandPalette
         isOpen={true}
         theme="dark"
+        inspectedFilePath="src/App.tsx"
         activeOperation="rebase"
         conflictedCount={2}
         onClose={vi.fn()}
@@ -156,6 +159,8 @@ describe('CommandPalette', () => {
         onSwitchToDemo={vi.fn()}
         onRefresh={vi.fn()}
         onOpenInteractiveRebase={onOpenInteractiveRebase}
+        onOpenFileHistory={onOpenFileHistory}
+        onOpenFileBlame={onOpenFileBlame}
         onOpenConflictResolver={onOpenConflictResolver}
         onContinueOperation={onContinueOperation}
         onSkipOperation={onSkipOperation}
@@ -164,6 +169,14 @@ describe('CommandPalette', () => {
 
     await user.click(screen.getByRole('button', { name: /Git: Interactive Rebase/i }));
     expect(onOpenInteractiveRebase).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: /Git: File History \(src\/App\.tsx\)/i }));
+    expect(onOpenFileHistory).toHaveBeenCalledWith('src/App.tsx');
+
+    await user.click(
+      screen.getByRole('button', { name: /Git: Annotate \/ Blame \(src\/App\.tsx\)/i }),
+    );
+    expect(onOpenFileBlame).toHaveBeenCalledWith('src/App.tsx');
 
     await user.click(screen.getByRole('button', { name: /Git: Resolve Merge Conflicts \(2\)/i }));
     expect(onOpenConflictResolver).toHaveBeenCalledTimes(1);

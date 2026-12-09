@@ -548,3 +548,52 @@ export const ExecuteInteractiveRebaseRequestSchema = z.object({
 export type ExecuteInteractiveRebaseRequestDto = z.infer<
   typeof ExecuteInteractiveRebaseRequestSchema
 >;
+
+export const FileHistoryEntrySchema = z.object({
+  commit: CommitSchema,
+  pathAtCommit: z.string(),
+  previousPath: z.string().nullable(),
+  status: ChangeStatusSchema,
+});
+export type FileHistoryEntryDto = z.infer<typeof FileHistoryEntrySchema>;
+
+export const FileHistoryResultSchema = z.object({
+  filePath: z.string(),
+  entries: z.array(FileHistoryEntrySchema),
+});
+export type FileHistoryResultDto = z.infer<typeof FileHistoryResultSchema>;
+
+export const GetFileHistoryRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  filePath: z.string().trim().min(1),
+  limit: z.number().int().min(1).max(500).optional(),
+});
+export type GetFileHistoryRequestDto = z.infer<typeof GetFileHistoryRequestSchema>;
+
+export const BlameLineSchema = z.object({
+  lineNumber: z.number().int().positive(),
+  originalLineNumber: z.number().int().positive(),
+  commitHash: z.string(),
+  shortHash: z.string(),
+  authorName: z.string(),
+  authorEmail: z.string(),
+  authoredAt: z.string(),
+  summary: z.string(),
+  content: z.string(),
+  isUncommitted: z.boolean(),
+});
+export type BlameLineDto = z.infer<typeof BlameLineSchema>;
+
+export const FileBlameResultSchema = z.object({
+  filePath: z.string(),
+  commitHash: z.string().nullable(),
+  lines: z.array(BlameLineSchema),
+});
+export type FileBlameResultDto = z.infer<typeof FileBlameResultSchema>;
+
+export const GetFileBlameRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  filePath: z.string().trim().min(1),
+  commitHash: z.string().trim().min(4).optional(),
+});
+export type GetFileBlameRequestDto = z.infer<typeof GetFileBlameRequestSchema>;

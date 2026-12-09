@@ -33,6 +33,8 @@ interface CommitPanelProps {
   onRevertHunk?: (hunkIndex: number, selectedLineIndices?: number[]) => void;
   onShelveFiles?: (paths: string[]) => Promise<boolean>;
   onResolveConflict?: (filePath: string) => void;
+  onOpenFileHistory?: (filePath: string) => void;
+  onOpenFileBlame?: (filePath: string) => void;
   onCreateChangelist: (name: string) => Promise<boolean>;
   onMoveFile: (filePath: string, targetChangelistId: string) => Promise<void>;
   onSetActiveChangelist: (changelistId: string) => Promise<void>;
@@ -57,6 +59,8 @@ export function CommitPanel({
   onRevertHunk,
   onShelveFiles,
   onResolveConflict,
+  onOpenFileHistory,
+  onOpenFileBlame,
   onCreateChangelist,
   onMoveFile,
   onSetActiveChangelist,
@@ -555,6 +559,8 @@ export function CommitPanel({
           {...(onStageHunk ? { onStageHunk } : {})}
           {...(onUnstageHunk ? { onUnstageHunk } : {})}
           {...(onRevertHunk ? { onRevertHunk } : {})}
+          {...(onOpenFileHistory ? { onOpenFileHistory } : {})}
+          {...(onOpenFileBlame ? { onOpenFileBlame } : {})}
         />
       </section>
     </div>

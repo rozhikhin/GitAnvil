@@ -5,6 +5,7 @@ import { CommandPalette } from './components/CommandPalette';
 import { SplitHandle } from './components/SplitHandle';
 import { BranchesPane } from './features/branches/BranchesPane';
 import { CommitPanel } from './features/commit/CommitPanel';
+import { FileHistoryBlameModal } from './features/history/FileHistoryBlameModal';
 import { GitLogView } from './features/log/GitLogView';
 import { MergeConflictResolverModal } from './features/merge/MergeConflictResolverModal';
 import { InteractiveRebaseModal } from './features/rebase/InteractiveRebaseModal';
@@ -48,6 +49,16 @@ export function App() {
     rebaseModalOpen,
     rebasePlan,
     rebaseLoading,
+    fileInspectorModalOpen,
+    fileInspectorTab,
+    fileInspectorPath,
+    fileInspectorCommitHash,
+    fileHistory,
+    fileHistorySelectedHash,
+    fileHistoryDiff,
+    fileHistoryDiffMode,
+    fileBlame,
+    fileInspectorLoading,
     commandPaletteOpen,
     initialize,
     refresh,
@@ -84,6 +95,13 @@ export function App() {
     openInteractiveRebase,
     closeInteractiveRebase,
     executeInteractiveRebase,
+    openFileHistory,
+    openFileBlame,
+    setFileInspectorTab,
+    selectFileHistoryRevision,
+    setFileHistoryDiffMode,
+    closeFileInspector,
+    jumpToCommitFromBlame,
     openConflictResolver,
     closeConflictResolver,
     resolveConflictFile,
@@ -417,6 +435,8 @@ export function App() {
                     : hash;
                 void openInteractiveRebase(base);
               }}
+              onOpenFileHistory={(filePath) => void openFileHistory(filePath)}
+              onOpenFileBlame={(filePath, commitHash) => void openFileBlame(filePath, commitHash)}
             />
           ) : activeTool === 'commit' ? (
             <CommitPanel
@@ -450,6 +470,8 @@ export function App() {
                 createShelf(`WIP: ${paths.length} file(s)`, { paths, includeUntracked: true })
               }
               onResolveConflict={(filePath) => void openConflictResolver(filePath)}
+              onOpenFileHistory={(filePath) => void openFileHistory(filePath)}
+              onOpenFileBlame={(filePath) => void openFileBlame(filePath)}
               onCreateChangelist={createChangelist}
               onMoveFile={moveFileToChangelist}
               onSetActiveChangelist={setActiveChangelist}
@@ -487,6 +509,13 @@ export function App() {
         branches={snapshot?.branches ?? []}
         currentBranch={repository?.currentBranch ?? null}
         selectedCommitHash={selectedCommitHash}
+        inspectedFilePath={
+          activeTool === 'commit'
+            ? commitDiffFile
+            : activeTool === 'log'
+              ? logDiffFile
+              : shelfDiffFile
+        }
         activeOperation={repository?.activeOperation ?? null}
         conflictedCount={conflictedFiles.length}
         onClose={() => setCommandPaletteOpen(false)}
@@ -510,6 +539,8 @@ export function App() {
               : (headGraphRow?.commit.parentHashes[0] ?? null);
           void openInteractiveRebase(base);
         }}
+        onOpenFileHistory={(filePath) => void openFileHistory(filePath)}
+        onOpenFileBlame={(filePath) => void openFileBlame(filePath)}
         onOpenConflictResolver={() => void openConflictResolver()}
         onContinueOperation={(op) => void continueOperation(op)}
         onSkipOperation={(op) => void skipOperation(op)}
@@ -554,6 +585,25 @@ export function App() {
         plan={rebasePlan}
         onExecute={(base, entries) => executeInteractiveRebase(base, entries)}
         onClose={closeInteractiveRebase}
+      />
+
+      <FileHistoryBlameModal
+        isOpen={fileInspectorModalOpen}
+        loading={fileInspectorLoading}
+        activeTab={fileInspectorTab}
+        filePath={fileInspectorPath}
+        commitHash={fileInspectorCommitHash}
+        history={fileHistory}
+        selectedHistoryHash={fileHistorySelectedHash}
+        historyDiff={fileHistoryDiff}
+        historyDiffMode={fileHistoryDiffMode}
+        blame={fileBlame}
+        onSelectTab={(tab) => void setFileInspectorTab(tab)}
+        onSelectHistoryRevision={(entry) => void selectFileHistoryRevision(entry)}
+        onHistoryDiffModeChange={setFileHistoryDiffMode}
+        onBlameRevision={(path, hash) => void openFileBlame(path, hash)}
+        onJumpToCommit={(hash) => void jumpToCommitFromBlame(hash)}
+        onClose={closeFileInspector}
       />
     </div>
   );

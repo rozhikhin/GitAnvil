@@ -13,6 +13,8 @@ import type {
 import type { FileChange } from '@core/changes/domain/entities/FileChange';
 import type { FileDiff } from '@core/changes/domain/entities/FileDiff';
 import type { Commit, CommitDetails, CommitFilter } from '@core/history/domain/entities/Commit';
+import type { FileBlameResult } from '@core/history/domain/entities/FileBlame';
+import type { FileHistoryResult } from '@core/history/domain/entities/FileHistory';
 import type { AppError } from '@shared/kernel/errors';
 import type { Result } from '@shared/kernel/result';
 import type { ActiveGitOperation, RepositoryInfo } from '../entities/RepositoryInfo';
@@ -150,6 +152,16 @@ export interface GitRepositoryPort {
     filePath: string,
     options?: GetFileDiffOptions,
   ): Promise<Result<FileDiff, AppError>>;
+  getFileHistory(
+    repoPath: string,
+    filePath: string,
+    limit?: number,
+  ): Promise<Result<FileHistoryResult, AppError>>;
+  getFileBlame(
+    repoPath: string,
+    filePath: string,
+    commitHash?: string,
+  ): Promise<Result<FileBlameResult, AppError>>;
   getShelfEntries(repoPath: string): Promise<Result<ShelfEntry[], AppError>>;
   commitChanges(repoPath: string, input: CommitChangesInput): Promise<Result<string, AppError>>;
   checkout(

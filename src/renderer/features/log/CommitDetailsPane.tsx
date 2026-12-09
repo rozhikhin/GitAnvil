@@ -1,10 +1,12 @@
 import {
   Check,
   Copy,
+  FileCode2,
   GitBranch,
   GitCommitHorizontal,
   GitPullRequest,
   GitPullRequestCreate,
+  History,
   Plus,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -20,6 +22,8 @@ interface CommitDetailsPaneProps {
   onCreateBranchFromCommit?: (commitHash: string) => void;
   onCherryPickCommit?: (commitHash: string) => void;
   onInteractiveRebaseFromCommit?: (commitHash: string) => void;
+  onOpenFileHistory?: (filePath: string) => void;
+  onOpenFileBlame?: (filePath: string, commitHash?: string) => void;
 }
 
 export function CommitDetailsPane({
@@ -30,6 +34,8 @@ export function CommitDetailsPane({
   onCreateBranchFromCommit,
   onCherryPickCommit,
   onInteractiveRebaseFromCommit,
+  onOpenFileHistory,
+  onOpenFileBlame,
 }: CommitDetailsPaneProps) {
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -228,20 +234,48 @@ export function CommitDetailsPane({
           changedFiles.map((file) => {
             const active = selectedFilePath === file.path;
             return (
-              <button
+              <div
                 key={file.path}
-                type="button"
-                onClick={() => onSelectFile(file.path, commit.hash)}
-                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs transition-colors hover:bg-[var(--bg-hover)]"
+                className="group flex items-center gap-1 rounded px-2 py-1 hover:bg-[var(--bg-hover)]"
                 style={{
                   backgroundColor: active ? 'var(--bg-selection)' : 'transparent',
-                  color: 'var(--text-primary)',
                 }}
-                title={file.path}
               >
-                <StatusBadge status={file.status} />
-                <FilePathLabel path={file.path} />
-              </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectFile(file.path, commit.hash)}
+                  className="flex min-w-0 flex-1 items-center gap-2 text-left text-xs"
+                  style={{ color: 'var(--text-primary)' }}
+                  title={file.path}
+                >
+                  <StatusBadge status={file.status} />
+                  <FilePathLabel path={file.path} />
+                </button>
+                {onOpenFileHistory && (
+                  <button
+                    type="button"
+                    aria-label={`History for ${file.path}`}
+                    title="File History"
+                    onClick={() => onOpenFileHistory(file.path)}
+                    className="rounded p-1 opacity-75 hover:bg-[var(--bg-elevated)] hover:opacity-100"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    <History size={11} />
+                  </button>
+                )}
+                {onOpenFileBlame && file.status !== 'deleted' && (
+                  <button
+                    type="button"
+                    aria-label={`Blame for ${file.path}`}
+                    title="Annotate (Blame)"
+                    onClick={() => onOpenFileBlame(file.path, commit.hash)}
+                    className="rounded p-1 opacity-75 hover:bg-[var(--bg-elevated)] hover:opacity-100"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    <FileCode2 size={11} />
+                  </button>
+                )}
+              </div>
             );
           })
         )}

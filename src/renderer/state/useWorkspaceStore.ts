@@ -7,7 +7,10 @@ import type {
   CommitFilterDto,
   ConflictFileDetailsDto,
   ConflictResolutionModeDto,
+  FileBlameResultDto,
   FileDiffDto,
+  FileHistoryEntryDto,
+  FileHistoryResultDto,
   HunkActionDto,
   InteractiveRebasePlanDto,
   InteractiveRebasePlanItemInputDto,
@@ -31,6 +34,9 @@ let commitDiffSeq = 0;
 let shelfDiffSeq = 0;
 let conflictSeq = 0;
 let rebaseSeq = 0;
+let fileHistorySeq = 0;
+let fileHistoryDiffSeq = 0;
+let fileBlameSeq = 0;
 
 export interface WorkspaceState {
   loading: boolean;
@@ -71,6 +77,17 @@ export interface WorkspaceState {
   rebaseModalOpen: boolean;
   rebasePlan: InteractiveRebasePlanDto | null;
   rebaseLoading: boolean;
+
+  fileInspectorModalOpen: boolean;
+  fileInspectorTab: 'history' | 'blame';
+  fileInspectorPath: string | null;
+  fileInspectorCommitHash: string | null;
+  fileHistory: FileHistoryResultDto | null;
+  fileHistorySelectedHash: string | null;
+  fileHistoryDiff: FileDiffDto | null;
+  fileHistoryDiffMode: DiffViewMode;
+  fileBlame: FileBlameResultDto | null;
+  fileInspectorLoading: boolean;
 
   commandPaletteOpen: boolean;
 
@@ -118,6 +135,13 @@ export interface WorkspaceState {
     baseCommit: string | null,
     entries: InteractiveRebasePlanItemInputDto[],
   ): Promise<boolean>;
+  openFileHistory(filePath: string): Promise<void>;
+  openFileBlame(filePath: string, commitHash?: string): Promise<void>;
+  setFileInspectorTab(tab: 'history' | 'blame'): Promise<void>;
+  selectFileHistoryRevision(entry: FileHistoryEntryDto): Promise<void>;
+  setFileHistoryDiffMode(mode: DiffViewMode): void;
+  closeFileInspector(): void;
+  jumpToCommitFromBlame(commitHash: string): Promise<void>;
   openConflictResolver(filePath?: string): Promise<void>;
   closeConflictResolver(): void;
   resolveConflictFile(input: {
@@ -243,6 +267,17 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     rebaseModalOpen: false,
     rebasePlan: null,
     rebaseLoading: false,
+
+    fileInspectorModalOpen: false,
+    fileInspectorTab: 'history',
+    fileInspectorPath: null,
+    fileInspectorCommitHash: null,
+    fileHistory: null,
+    fileHistorySelectedHash: null,
+    fileHistoryDiff: null,
+    fileHistoryDiffMode: 'unified',
+    fileBlame: null,
+    fileInspectorLoading: false,
 
     commandPaletteOpen: false,
 
@@ -838,6 +873,139 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         get().closeInteractiveRebase();
       }
       return result.ok;
+    },
+
+    async openFileHistory(filePath: string) {
+      const seq = ++fileHistorySeq;
+      set({
+        fileInspectorModalOpen: true,
+        fileInspectorTab: 'history',
+        fileInspectorPath: filePath,
+        fileInspectorCommitHash: null,
+        fileHistory: null,
+        fileHistorySelectedHash: null,
+        fileHistoryDiff: null,
+        fileBlame: null,
+        fileInspectorLoading: true,
+        error: null,
+        errorCode: null,
+      });
+
+      const res = await gitAnvilClient.getFileHistory({
+        repoPath: get().activeRepoPath,
+        filePath,
+        limit: 100,
+      });
+      if (seq !== fileHistorySeq) return;
+
+      if (isErr(res)) {
+        set({
+          fileInspectorLoading: false,
+          error: res.error.message,
+          errorCode: res.error.code,
+        });
+        return;
+      }
+
+      const firstEntry = res.value.entries[0] ?? null;
+      set({
+        fileInspectorLoading: false,
+        fileHistory: res.value,
+        fileHistorySelectedHash: firstEntry?.commit.hash ?? null,
+      });
+
+      if (firstEntry) {
+        await get().selectFileHistoryRevision(firstEntry);
+      }
+    },
+
+    async openFileBlame(filePath: string, commitHash?: string) {
+      const seq = ++fileBlameSeq;
+      set({
+        fileInspectorModalOpen: true,
+        fileInspectorTab: 'blame',
+        fileInspectorPath: filePath,
+        fileInspectorCommitHash: commitHash ?? null,
+        fileBlame: null,
+        fileInspectorLoading: true,
+        error: null,
+        errorCode: null,
+      });
+
+      const res = await gitAnvilClient.getFileBlame({
+        repoPath: get().activeRepoPath,
+        filePath,
+        ...(commitHash !== undefined ? { commitHash } : {}),
+      });
+      if (seq !== fileBlameSeq) return;
+
+      if (isErr(res)) {
+        set({
+          fileInspectorLoading: false,
+          error: res.error.message,
+          errorCode: res.error.code,
+        });
+        return;
+      }
+
+      set({
+        fileInspectorLoading: false,
+        fileBlame: res.value,
+      });
+    },
+
+    async setFileInspectorTab(tab: 'history' | 'blame') {
+      const filePath = get().fileInspectorPath;
+      set({ fileInspectorTab: tab });
+      if (!filePath) return;
+
+      if (tab === 'history' && !get().fileHistory) {
+        await get().openFileHistory(filePath);
+      } else if (tab === 'blame' && !get().fileBlame) {
+        await get().openFileBlame(filePath, get().fileInspectorCommitHash ?? undefined);
+      }
+    },
+
+    async selectFileHistoryRevision(entry: FileHistoryEntryDto) {
+      const seq = ++fileHistoryDiffSeq;
+      set({ fileHistorySelectedHash: entry.commit.hash });
+
+      const res = await gitAnvilClient.getFileDiff({
+        repoPath: get().activeRepoPath,
+        filePath: entry.pathAtCommit,
+        commitHash: entry.commit.hash,
+      });
+      if (seq !== fileHistoryDiffSeq) return;
+      if (isErr(res)) {
+        set({ error: res.error.message });
+        return;
+      }
+      set({ fileHistoryDiff: res.value });
+    },
+
+    setFileHistoryDiffMode(mode: DiffViewMode) {
+      set({ fileHistoryDiffMode: mode });
+    },
+
+    closeFileInspector() {
+      ++fileHistorySeq;
+      ++fileHistoryDiffSeq;
+      ++fileBlameSeq;
+      set({
+        fileInspectorModalOpen: false,
+        fileInspectorPath: null,
+        fileInspectorCommitHash: null,
+        fileHistory: null,
+        fileHistorySelectedHash: null,
+        fileHistoryDiff: null,
+        fileBlame: null,
+        fileInspectorLoading: false,
+      });
+    },
+
+    async jumpToCommitFromBlame(commitHash: string) {
+      get().closeFileInspector();
+      await get().jumpToCommit(commitHash);
     },
 
     async openConflictResolver(filePath?: string) {

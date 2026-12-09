@@ -172,4 +172,26 @@ describe('DiffViewer', () => {
     await user.click(screen.getByRole('button', { name: 'Unstage Hunk' }));
     expect(onUnstageHunk).toHaveBeenCalledWith(0, undefined);
   });
+
+  it('triggers History and Blame actions from DiffViewer header for tracked files', async () => {
+    const user = userEvent.setup();
+    const onOpenFileHistory = vi.fn();
+    const onOpenFileBlame = vi.fn();
+
+    render(
+      <DiffViewer
+        diff={sampleDiff}
+        mode="unified"
+        onModeChange={vi.fn()}
+        onOpenFileHistory={onOpenFileHistory}
+        onOpenFileBlame={onOpenFileBlame}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Open file history' }));
+    expect(onOpenFileHistory).toHaveBeenCalledWith('src/core/DagLayoutService.ts');
+
+    await user.click(screen.getByRole('button', { name: 'Annotate file with blame' }));
+    expect(onOpenFileBlame).toHaveBeenCalledWith('src/core/DagLayoutService.ts');
+  });
 });

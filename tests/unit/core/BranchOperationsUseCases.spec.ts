@@ -56,6 +56,8 @@ function createMocks() {
     getCommitDetails: vi.fn(),
     getWorkingTreeChanges: vi.fn().mockResolvedValue(ok([])),
     getFileDiff: vi.fn(),
+    getFileHistory: vi.fn(),
+    getFileBlame: vi.fn(),
     getShelfEntries: vi.fn().mockResolvedValue(ok([])),
     commitChanges: vi.fn(),
     checkout: vi.fn().mockResolvedValue(ok({ summary: 'Checked out feature/alpha' })),

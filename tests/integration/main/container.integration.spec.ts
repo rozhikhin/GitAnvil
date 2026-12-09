@@ -301,4 +301,25 @@ describe('Main Composition Root (createAppContainer)', () => {
       );
     }
   });
+
+  it('retrieves file history and git blame through createAppContainer', async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'gitanvil-container-history-'));
+    cleanups.push(() => rm(tempDir, { recursive: true, force: true }));
+
+    const repo = await createTempGitRepo();
+    cleanups.push(repo.cleanup);
+
+    const container = createAppContainer(join(tempDir, 'workspace.json'), '0.2.0');
+    const history = await container.getFileHistory({
+      repoPath: repo.path,
+      filePath: 'README.md',
+    });
+    expect(isOk(history) && history.value.entries.length).toBeGreaterThanOrEqual(1);
+
+    const blame = await container.getFileBlame({
+      repoPath: repo.path,
+      filePath: 'README.md',
+    });
+    expect(isOk(blame) && blame.value.lines.length).toBeGreaterThanOrEqual(2);
+  });
 });
