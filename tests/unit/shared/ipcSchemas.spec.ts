@@ -10,19 +10,31 @@ import {
   CreateChangelistRequestSchema,
   DeleteBranchRequestSchema,
   DeleteChangelistRequestSchema,
+  FetchRequestSchema,
   GetCommitDetailsRequestSchema,
   GetFileDiffRequestSchema,
   GetSnapshotRequestSchema,
   MergeBranchRequestSchema,
   MoveFileToChangelistRequestSchema,
   OpenRepositoryRequestSchema,
+  PullRequestSchema,
+  PullStrategySchema,
+  PushRequestSchema,
   RebaseBranchRequestSchema,
+  RemoteProgressEventSchema,
+  RemoteSyncOperationSchema,
   RepositoryInfoSchema,
   SetActiveChangelistRequestSchema,
   SetThemeRequestSchema,
 } from '@shared/ipc/schemas';
 import { IPC_CHANNELS } from '@shared/ipc/channels';
-import { branchNotMergedError, dirtyWorkingTreeError } from '@shared/kernel/errors';
+import {
+  authError,
+  branchNotMergedError,
+  dirtyWorkingTreeError,
+  nonFastForwardError,
+  remoteNotConfiguredError,
+} from '@shared/kernel/errors';
 
 describe('IPC Channels & Zod Schemas', () => {
   it('defines unique channel strings', () => {
@@ -237,5 +249,69 @@ describe('IPC Channels & Zod Schemas', () => {
 
     expect(dirtyWorkingTreeError('Dirty tree').code).toBe('DIRTY_WORKING_TREE');
     expect(branchNotMergedError('feat/wip').code).toBe('BRANCH_NOT_MERGED');
+  });
+
+  it('validates remote sync schemas, progress event, RepositoryInfo.remotes, and remote error helpers', () => {
+    expect(RemoteSyncOperationSchema.safeParse('fetch').success).toBe(true);
+    expect(RemoteSyncOperationSchema.safeParse('pull').success).toBe(true);
+    expect(RemoteSyncOperationSchema.safeParse('push').success).toBe(true);
+    expect(RemoteSyncOperationSchema.safeParse('clone').success).toBe(false);
+
+    expect(PullStrategySchema.safeParse('merge').success).toBe(true);
+    expect(PullStrategySchema.safeParse('rebase').success).toBe(true);
+    expect(PullStrategySchema.safeParse('ff-only').success).toBe(true);
+    expect(PullStrategySchema.safeParse('squash').success).toBe(false);
+
+    expect(
+      RepositoryInfoSchema.safeParse({
+        id: 'repo-1',
+        name: 'GitAnvil',
+        path: '/repos/gitanvil',
+        isDemo: false,
+        currentBranch: 'main',
+        headCommitHash: 'abcdef1',
+        isDetachedHead: false,
+        ahead: 0,
+        behind: 0,
+        remotes: ['origin'],
+      }).success,
+    ).toBe(true);
+
+    const parsedFetch = FetchRequestSchema.safeParse({
+      repoPath: 'demo://gitanvil',
+    });
+    expect(parsedFetch.success).toBe(true);
+    if (parsedFetch.success) {
+      expect(parsedFetch.data.prune).toBe(true);
+    }
+
+    const parsedPull = PullRequestSchema.safeParse({
+      repoPath: 'demo://gitanvil',
+    });
+    expect(parsedPull.success).toBe(true);
+    if (parsedPull.success) {
+      expect(parsedPull.data.strategy).toBe('merge');
+    }
+
+    const parsedPush = PushRequestSchema.safeParse({
+      repoPath: 'demo://gitanvil',
+      setUpstream: true,
+      forceWithLease: true,
+    });
+    expect(parsedPush.success).toBe(true);
+
+    expect(
+      RemoteProgressEventSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+        operation: 'fetch',
+        phase: 'Receiving objects',
+        percent: 42,
+        finished: false,
+      }).success,
+    ).toBe(true);
+
+    expect(authError('Auth failed').code).toBe('AUTH_ERROR');
+    expect(nonFastForwardError('Rejected push').code).toBe('NON_FAST_FORWARD');
+    expect(remoteNotConfiguredError('No remote').code).toBe('REMOTE_NOT_CONFIGURED');
   });
 });

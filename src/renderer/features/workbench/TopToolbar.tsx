@@ -1,6 +1,9 @@
 import {
   ArrowDown,
+  ArrowDownToLine,
   ArrowUp,
+  ArrowUpFromLine,
+  CloudDownload,
   Command,
   FolderOpen,
   GitBranch,
@@ -21,6 +24,9 @@ interface TopToolbarProps {
   onBrowseLocalRepository: () => void;
   onSwitchToDemo: () => void;
   onRefresh: () => void;
+  onFetch?: () => void;
+  onPull?: () => void;
+  onPush?: () => void;
   onToggleTheme: () => void;
   onOpenCommandPalette: () => void;
 }
@@ -34,12 +40,16 @@ export function TopToolbar({
   onBrowseLocalRepository,
   onSwitchToDemo,
   onRefresh,
+  onFetch,
+  onPull,
+  onPush,
   onToggleTheme,
   onOpenCommandPalette,
 }: TopToolbarProps) {
   const hasSelectedRepoInRecents = Boolean(
     repository && recentRepositories.some((r) => r.path === repository.path),
   );
+  const hasRemotes = repository ? (repository.remotes?.length ?? 1) > 0 : false;
 
   return (
     <header
@@ -158,6 +168,79 @@ export function TopToolbar({
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
+        {onFetch && (
+          <button
+            type="button"
+            disabled={loading || !hasRemotes}
+            onClick={onFetch}
+            title={hasRemotes ? 'Fetch all remotes (--prune)' : 'No remote configured'}
+            aria-label="Fetch"
+            className="flex h-7 items-center gap-1 rounded border px-2 text-xs transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50"
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <CloudDownload size={13} />
+            <span>Fetch</span>
+          </button>
+        )}
+
+        {onPull && (
+          <button
+            type="button"
+            disabled={loading || !hasRemotes}
+            onClick={onPull}
+            title={hasRemotes ? 'Pull remote changes' : 'No remote configured'}
+            aria-label="Pull"
+            className="flex h-7 items-center gap-1 rounded border px-2 text-xs transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50"
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <ArrowDownToLine size={13} />
+            <span>Pull</span>
+            {(repository?.behind ?? 0) > 0 && (
+              <span
+                className="rounded px-1 text-[10px] font-semibold"
+                style={{ backgroundColor: 'var(--diff-hunk-bg)', color: 'var(--diff-hunk-text)' }}
+              >
+                {repository!.behind}
+              </span>
+            )}
+          </button>
+        )}
+
+        {onPush && (
+          <button
+            type="button"
+            disabled={loading || !hasRemotes}
+            onClick={onPush}
+            title={hasRemotes ? 'Push commits to remote' : 'No remote configured'}
+            aria-label="Push"
+            className="flex h-7 items-center gap-1 rounded border px-2 text-xs transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50"
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <ArrowUpFromLine size={13} />
+            <span>Push</span>
+            {(repository?.ahead ?? 0) > 0 && (
+              <span
+                className="rounded px-1 text-[10px] font-semibold"
+                style={{ backgroundColor: 'var(--accent)', color: '#ffffff' }}
+              >
+                {repository!.ahead}
+              </span>
+            )}
+          </button>
+        )}
+
         <button
           type="button"
           onClick={onRefresh}

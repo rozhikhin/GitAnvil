@@ -148,4 +148,31 @@ describe('Main Composition Root (createAppContainer)', () => {
     });
     expect(isOk(safeDelete)).toBe(true);
   });
+
+  it('executes remote sync (fetch, pull, push) with progress callbacks through createAppContainer', async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'gitanvil-container-remote-'));
+    cleanups.push(() => rm(tempDir, { recursive: true, force: true }));
+
+    const container = createAppContainer(join(tempDir, 'workspace.json'), '0.1.0');
+    const progress: string[] = [];
+
+    const fetchRes = await container.fetch({ repoPath: 'demo://gitanvil', prune: true }, (ev) =>
+      progress.push(`${ev.operation}:${ev.phase}:${ev.finished}`),
+    );
+    expect(isOk(fetchRes)).toBe(true);
+    expect(progress.some((p) => p.startsWith('fetch:') && p.endsWith(':true'))).toBe(true);
+
+    const rejectedPush = await container.push({ repoPath: 'demo://gitanvil' });
+    expect(isErr(rejectedPush) && rejectedPush.error.code).toBe('NON_FAST_FORWARD');
+
+    const pullRes = await container.pull({ repoPath: 'demo://gitanvil', strategy: 'merge' });
+    expect(isOk(pullRes)).toBe(true);
+
+    const pushRes = await container.push({ repoPath: 'demo://gitanvil' });
+    expect(isOk(pushRes)).toBe(true);
+    if (isOk(pushRes)) {
+      expect(pushRes.value.snapshot.repository.ahead).toBe(0);
+      expect(pushRes.value.snapshot.repository.behind).toBe(0);
+    }
+  });
 });

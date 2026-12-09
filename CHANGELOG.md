@@ -4,6 +4,12 @@ All notable changes to **GitAnvil** are documented in this file following [Keep 
 
 ## [Unreleased] — Phase 2 (Core Git Operations)
 
+### Added (`006-remote-sync`)
+
+- **Shared Kernel & Streaming IPC**: Added `AUTH_ERROR`, `NON_FAST_FORWARD`, and `REMOTE_NOT_CONFIGURED` domain error codes, `remotes` on `RepositoryInfo`, streaming progress events (`git:remoteProgress`), and Zod-validated `git:fetch`, `git:pull`, and `git:push` IPC endpoints.
+- **Core, Git CLI & Demo**: Added `RemoteSyncUseCase`, `GitCliRunner.runWithProgress` (`spawn`, `shell: false`), `GitProgressParser`, remote error classification in `GitErrorClassifier`, and full `fetch`/`pull`/`push` parity in `GitCliAdapter` and `DemoRepositoryAdapter`.
+- **Workbench UI**: Added `Fetch`, `Pull`, and `Push` buttons with ahead/behind badges in `TopToolbar`, live progress display in `StatusBar`, remote sync actions in `CommandPalette`, and `NON_FAST_FORWARD` / `AUTH_ERROR` recovery actions in `App`.
+
 ### Added (`005-branch-operations`)
 
 - **Shared Kernel & IPC**: Added `DIRTY_WORKING_TREE` and `BRANCH_NOT_MERGED` domain error codes, `ActiveGitOperation` (`merge` | `rebase` | `cherry-pick`) status on `RepositoryInfo`, and Zod-validated IPC channels (`git:checkout`, `git:branch:create`, `git:branch:delete`, `git:merge`, `git:rebase`, `git:cherryPick`, `git:abortOperation`).

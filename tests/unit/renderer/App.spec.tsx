@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '@renderer/App';
 import { useWorkspaceStore } from '@renderer/state/useWorkspaceStore';
 import type { GitAnvilApi } from '@shared/ipc/api';
-import type { InitialWorkspaceStateDto, WorkspaceSnapshotDto } from '@shared/ipc/schemas';
-import { branchNotMergedError } from '@shared/kernel/errors';
+import type {
+  InitialWorkspaceStateDto,
+  RemoteProgressEventDto,
+  WorkspaceSnapshotDto,
+} from '@shared/ipc/schemas';
+import { branchNotMergedError, nonFastForwardError } from '@shared/kernel/errors';
 import { err, ok } from '@shared/kernel/result';
 
 const sampleSnapshot: WorkspaceSnapshotDto = {
@@ -20,6 +24,7 @@ const sampleSnapshot: WorkspaceSnapshotDto = {
     isDetachedHead: false,
     ahead: 1,
     behind: 0,
+    remotes: ['origin'],
   },
   branches: [
     {
@@ -91,7 +96,10 @@ const sampleSnapshot: WorkspaceSnapshotDto = {
   totalChangesCount: 1,
 };
 
-function installMockBridge(): GitAnvilApi {
+function installMockBridge(): GitAnvilApi & {
+  emitProgress: (event: RemoteProgressEventDto) => void;
+} {
+  let progressListener: ((event: RemoteProgressEventDto) => void) | null = null;
   const initial: InitialWorkspaceStateDto = {
     appVersion: '0.1.0',
     theme: 'dark',
@@ -163,6 +171,15 @@ function installMockBridge(): GitAnvilApi {
     abortOperation: vi
       .fn()
       .mockResolvedValue(ok({ summary: 'Aborted merge', snapshot: sampleSnapshot })),
+    fetch: vi.fn().mockResolvedValue(ok({ summary: 'Fetched origin', snapshot: sampleSnapshot })),
+    pull: vi.fn().mockResolvedValue(ok({ summary: 'Pulled origin', snapshot: sampleSnapshot })),
+    push: vi.fn().mockResolvedValue(ok({ summary: 'Pushed origin', snapshot: sampleSnapshot })),
+    onRemoteProgress: vi.fn((listener) => {
+      progressListener = listener;
+      return () => {
+        progressListener = null;
+      };
+    }),
     createChangelist: vi.fn(),
     moveFileToChangelist: vi.fn(),
     setActiveChangelist: vi.fn(),
@@ -170,7 +187,11 @@ function installMockBridge(): GitAnvilApi {
   };
 
   window.gitAnvil = api;
-  return api;
+  return Object.assign(api, {
+    emitProgress: (event: RemoteProgressEventDto) => {
+      progressListener?.(event);
+    },
+  });
 }
 
 describe('App Workbench', () => {
@@ -304,6 +325,59 @@ describe('App Workbench', () => {
       repoPath: 'demo://gitanvil',
       name: 'feature/unmerged',
       force: true,
+    });
+  });
+
+  it('triggers Fetch/Pull/Push from TopToolbar, shows live StatusBar progress, and offers recovery on NON_FAST_FORWARD', async () => {
+    const user = userEvent.setup();
+    const api = installMockBridge();
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Fetch' })).toBeInTheDocument();
+    });
+
+    act(() => {
+      api.emitProgress({
+        repoPath: 'demo://gitanvil',
+        operation: 'fetch',
+        phase: 'Receiving objects',
+        percent: 55,
+        finished: false,
+      });
+    });
+
+    expect(screen.getByText(/fetch: Receiving objects \(55%\)/i)).toBeInTheDocument();
+
+    act(() => {
+      api.emitProgress({
+        repoPath: 'demo://gitanvil',
+        operation: 'fetch',
+        phase: 'Finished fetch',
+        percent: 100,
+        finished: true,
+      });
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Fetch' }));
+    expect(api.fetch).toHaveBeenCalledWith({ repoPath: 'demo://gitanvil', prune: true });
+
+    vi.mocked(api.push).mockResolvedValueOnce(
+      err(nonFastForwardError('Push rejected: non-fast-forward')),
+    );
+    await user.click(screen.getByRole('button', { name: 'Push' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: 'Force Push (--force-with-lease)' }),
+      ).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Force Push (--force-with-lease)' }));
+    expect(api.push).toHaveBeenLastCalledWith({
+      repoPath: 'demo://gitanvil',
+      forceWithLease: true,
     });
   });
 });

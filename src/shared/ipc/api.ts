@@ -13,6 +13,7 @@ import type {
   CreateChangelistRequestDto,
   DeleteBranchRequestDto,
   DeleteChangelistRequestDto,
+  FetchRequestDto,
   FileDiffDto,
   GetCommitDetailsRequestDto,
   GetFileDiffRequestDto,
@@ -21,7 +22,10 @@ import type {
   MergeBranchRequestDto,
   MoveFileToChangelistRequestDto,
   OpenRepositoryRequestDto,
+  PullRequestDto,
+  PushRequestDto,
   RebaseBranchRequestDto,
+  RemoteProgressEventDto,
   SetActiveChangelistRequestDto,
   SetThemeRequestDto,
   ThemeMode,
@@ -47,6 +51,10 @@ export interface GitAnvilApi {
   abortOperation(
     req: AbortOperationRequestDto,
   ): Promise<Result<BranchOperationResultDto, AppError>>;
+  fetch(req: FetchRequestDto): Promise<Result<BranchOperationResultDto, AppError>>;
+  pull(req: PullRequestDto): Promise<Result<BranchOperationResultDto, AppError>>;
+  push(req: PushRequestDto): Promise<Result<BranchOperationResultDto, AppError>>;
+  onRemoteProgress(listener: (event: RemoteProgressEventDto) => void): () => void;
   createChangelist(req: CreateChangelistRequestDto): Promise<Result<ChangelistDto[], AppError>>;
   moveFileToChangelist(
     req: MoveFileToChangelistRequestDto,

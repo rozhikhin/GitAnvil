@@ -101,4 +101,37 @@ describe('CommandPalette', () => {
     await user.click(screen.getByRole('button', { name: /Git: Abort merge/i }));
     expect(onAbortOperation).toHaveBeenCalledWith('merge');
   });
+
+  it('exposes Git Fetch, Pull, and Push commands when provided', async () => {
+    const user = userEvent.setup();
+    const onFetch = vi.fn();
+    const onPull = vi.fn();
+    const onPush = vi.fn();
+
+    render(
+      <CommandPalette
+        isOpen={true}
+        theme="dark"
+        onClose={vi.fn()}
+        onSwitchTool={vi.fn()}
+        onToggleBranches={vi.fn()}
+        onToggleTheme={vi.fn()}
+        onOpenLocalRepo={vi.fn()}
+        onSwitchToDemo={vi.fn()}
+        onRefresh={vi.fn()}
+        onFetch={onFetch}
+        onPull={onPull}
+        onPush={onPush}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Git: Fetch/i }));
+    expect(onFetch).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: /Git: Pull/i }));
+    expect(onPull).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: /Git: Push/i }));
+    expect(onPush).toHaveBeenCalledTimes(1);
+  });
 });

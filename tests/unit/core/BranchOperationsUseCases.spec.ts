@@ -65,6 +65,9 @@ function createMocks() {
     rebaseBranch: vi.fn().mockResolvedValue(ok({ summary: 'Rebased main onto develop' })),
     cherryPickCommit: vi.fn().mockResolvedValue(ok({ summary: 'Cherry-picked bbbb222' })),
     abortOperation: vi.fn().mockResolvedValue(ok({ summary: 'Aborted merge' })),
+    fetch: vi.fn(),
+    pull: vi.fn(),
+    push: vi.fn(),
   };
 
   const snapshot = {

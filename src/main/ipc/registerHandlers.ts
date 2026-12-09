@@ -10,13 +10,17 @@ import {
   CreateChangelistRequestSchema,
   DeleteBranchRequestSchema,
   DeleteChangelistRequestSchema,
+  FetchRequestSchema,
   GetCommitDetailsRequestSchema,
   GetFileDiffRequestSchema,
   GetSnapshotRequestSchema,
   MergeBranchRequestSchema,
   MoveFileToChangelistRequestSchema,
   OpenRepositoryRequestSchema,
+  PullRequestSchema,
+  PushRequestSchema,
   RebaseBranchRequestSchema,
+  type RemoteProgressEventDto,
   SetActiveChangelistRequestSchema,
   SetThemeRequestSchema,
 } from '@shared/ipc/schemas';
@@ -169,6 +173,58 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC_CHANNELS.GIT_ABORT_OPERATION, (_event, rawInput) =>
     withValidatedInput(AbortOperationRequestSchema, rawInput, (input) =>
       container.abortOperation(input),
+    ),
+  );
+
+  const emitProgress = (progress: RemoteProgressEventDto) => {
+    const win = getWindow();
+    if (win && !win.isDestroyed()) {
+      win.webContents.send(IPC_CHANNELS.GIT_REMOTE_PROGRESS, progress);
+    }
+  };
+
+  ipcMain.handle(IPC_CHANNELS.GIT_FETCH, (_event, rawInput) =>
+    withValidatedInput(FetchRequestSchema, rawInput, ({ repoPath, remote, prune }) =>
+      container.fetch(
+        {
+          repoPath,
+          ...(remote !== undefined ? { remote } : {}),
+          prune,
+        },
+        emitProgress,
+      ),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.GIT_PULL, (_event, rawInput) =>
+    withValidatedInput(PullRequestSchema, rawInput, ({ repoPath, remote, branch, strategy }) =>
+      container.pull(
+        {
+          repoPath,
+          ...(remote !== undefined ? { remote } : {}),
+          ...(branch !== undefined ? { branch } : {}),
+          strategy,
+        },
+        emitProgress,
+      ),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.GIT_PUSH, (_event, rawInput) =>
+    withValidatedInput(
+      PushRequestSchema,
+      rawInput,
+      ({ repoPath, remote, branch, setUpstream, forceWithLease }) =>
+        container.push(
+          {
+            repoPath,
+            ...(remote !== undefined ? { remote } : {}),
+            ...(branch !== undefined ? { branch } : {}),
+            ...(setUpstream !== undefined ? { setUpstream } : {}),
+            ...(forceWithLease !== undefined ? { forceWithLease } : {}),
+          },
+          emitProgress,
+        ),
     ),
   );
 

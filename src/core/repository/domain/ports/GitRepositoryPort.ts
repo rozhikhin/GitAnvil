@@ -55,6 +55,37 @@ export interface BranchOperationOutcome {
   readonly summary: string;
 }
 
+export type RemoteSyncOperation = 'fetch' | 'pull' | 'push';
+export type PullStrategy = 'merge' | 'rebase' | 'ff-only';
+
+export interface RemoteProgressEvent {
+  readonly repoPath: string;
+  readonly operation: RemoteSyncOperation;
+  readonly phase: string;
+  readonly percent: number | null;
+  readonly finished: boolean;
+}
+
+export type RemoteProgressCallback = (event: RemoteProgressEvent) => void;
+
+export interface FetchInput {
+  readonly remote?: string;
+  readonly prune: boolean;
+}
+
+export interface PullInput {
+  readonly remote?: string;
+  readonly branch?: string;
+  readonly strategy: PullStrategy;
+}
+
+export interface PushInput {
+  readonly remote?: string;
+  readonly branch?: string;
+  readonly setUpstream?: boolean;
+  readonly forceWithLease?: boolean;
+}
+
 /**
  * Hexagonal port abstracting Git repository operations away from CLI / libgit2 / demo backends.
  */
@@ -100,5 +131,20 @@ export interface GitRepositoryPort {
   abortOperation(
     repoPath: string,
     operation: ActiveGitOperation,
+  ): Promise<Result<BranchOperationOutcome, AppError>>;
+  fetch(
+    repoPath: string,
+    input: FetchInput,
+    onProgress?: RemoteProgressCallback,
+  ): Promise<Result<BranchOperationOutcome, AppError>>;
+  pull(
+    repoPath: string,
+    input: PullInput,
+    onProgress?: RemoteProgressCallback,
+  ): Promise<Result<BranchOperationOutcome, AppError>>;
+  push(
+    repoPath: string,
+    input: PushInput,
+    onProgress?: RemoteProgressCallback,
   ): Promise<Result<BranchOperationOutcome, AppError>>;
 }

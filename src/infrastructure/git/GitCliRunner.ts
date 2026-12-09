@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { constants } from 'node:fs';
 import { access } from 'node:fs/promises';
 import { win32 as win32Path } from 'node:path';
@@ -76,6 +76,98 @@ export class GitCliRunner {
 
       return this.mapExecError(args, cause, options);
     }
+  }
+
+  async runWithProgress(
+    args: readonly string[],
+    options: GitRunOptions,
+    onProgressLine?: (line: string) => void,
+  ): Promise<Result<GitCommandOutput, AppError>> {
+    const fullArgs = buildGitArgs(args);
+
+    const firstAttempt = await this.spawnOnce(
+      this.resolvedExecutable,
+      args,
+      fullArgs,
+      options,
+      onProgressLine,
+    );
+    if (firstAttempt.enoent && process.platform === 'win32') {
+      const discovered = await this.discoverWindowsGit();
+      if (discovered) {
+        this.resolvedExecutable = discovered;
+        const retry = await this.spawnOnce(discovered, args, fullArgs, options, onProgressLine);
+        return retry.result;
+      }
+    }
+    return firstAttempt.result;
+  }
+
+  private spawnOnce(
+    executable: string,
+    rawArgs: readonly string[],
+    fullArgs: readonly string[],
+    options: GitRunOptions,
+    onProgressLine?: (line: string) => void,
+  ): Promise<{ enoent: boolean; result: Result<GitCommandOutput, AppError> }> {
+    return new Promise((resolvePromise) => {
+      const child = spawn(executable, [...fullArgs], {
+        cwd: options.cwd,
+        shell: false,
+        windowsHide: true,
+        env: {
+          ...process.env,
+          GIT_TERMINAL_PROMPT: '0',
+          GIT_EDITOR: 'true',
+          LC_ALL: 'C',
+        },
+      });
+
+      let stdout = '';
+      let stderr = '';
+      let remainder = '';
+      let settled = false;
+
+      const finish = (enoent: boolean, result: Result<GitCommandOutput, AppError>) => {
+        if (settled) return;
+        settled = true;
+        resolvePromise({ enoent, result });
+      };
+
+      child.stdout?.setEncoding('utf8');
+      child.stderr?.setEncoding('utf8');
+
+      child.stdout?.on('data', (chunk: string) => {
+        stdout += chunk;
+      });
+
+      child.stderr?.on('data', (chunk: string) => {
+        stderr += chunk;
+        if (!onProgressLine) return;
+        const parts = (remainder + chunk).split(/[\r\n]+/);
+        remainder = parts.pop() ?? '';
+        for (const part of parts) {
+          if (part.trim().length > 0) {
+            onProgressLine(part);
+          }
+        }
+      });
+
+      child.on('error', (cause: NodeJS.ErrnoException) => {
+        finish(cause.code === 'ENOENT', this.mapExecError(rawArgs, cause, options));
+      });
+
+      child.on('close', (exitCode) => {
+        if (onProgressLine && remainder.trim().length > 0) {
+          onProgressLine(remainder);
+        }
+        if (exitCode === 0 || (exitCode !== null && options.allowExitCodes?.includes(exitCode))) {
+          finish(false, ok({ stdout, stderr }));
+          return;
+        }
+        finish(false, this.mapExecError(rawArgs, { code: exitCode ?? 1, stdout, stderr }, options));
+      });
+    });
   }
 
   private async execute(

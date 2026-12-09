@@ -6,6 +6,9 @@ export type AppErrorCode =
   | 'DIRTY_WORKING_TREE'
   | 'BRANCH_NOT_MERGED'
   | 'CONFLICT_ERROR'
+  | 'AUTH_ERROR'
+  | 'NON_FAST_FORWARD'
+  | 'REMOTE_NOT_CONFIGURED'
   | 'UNEXPECTED_ERROR';
 
 export interface AppError {
@@ -59,6 +62,24 @@ export function conflictError(message: string, details?: string): AppError {
   return details !== undefined
     ? { code: 'CONFLICT_ERROR', message, details }
     : { code: 'CONFLICT_ERROR', message };
+}
+
+export function authError(message: string, details?: string): AppError {
+  return details !== undefined
+    ? { code: 'AUTH_ERROR', message, details }
+    : { code: 'AUTH_ERROR', message };
+}
+
+export function nonFastForwardError(message: string, details?: string): AppError {
+  return details !== undefined
+    ? { code: 'NON_FAST_FORWARD', message, details }
+    : { code: 'NON_FAST_FORWARD', message };
+}
+
+export function remoteNotConfiguredError(message: string, details?: string): AppError {
+  return details !== undefined
+    ? { code: 'REMOTE_NOT_CONFIGURED', message, details }
+    : { code: 'REMOTE_NOT_CONFIGURED', message };
 }
 
 export function unexpectedError(cause: unknown): AppError {

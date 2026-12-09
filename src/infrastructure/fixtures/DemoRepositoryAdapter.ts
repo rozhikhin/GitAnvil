@@ -15,12 +15,21 @@ import type {
   CommitChangesInput,
   CreateBranchInput,
   DeleteBranchInput,
+  FetchInput,
   GetFileDiffOptions,
   GitRepositoryPort,
   MergeBranchInput,
+  PullInput,
+  PushInput,
   RebaseBranchInput,
+  RemoteProgressCallback,
 } from '@core/repository/domain/ports/GitRepositoryPort';
-import { branchNotMergedError, validationError, type AppError } from '@shared/kernel/errors';
+import {
+  branchNotMergedError,
+  nonFastForwardError,
+  validationError,
+  type AppError,
+} from '@shared/kernel/errors';
 import { err, ok, type Result } from '@shared/kernel/result';
 import { parseGitDiff } from '@infra/git/parsers/GitDiffParser';
 import {
@@ -37,7 +46,11 @@ import {
  * Stateful in-memory GitRepositoryPort seeded with rich Demo workspace data.
  */
 export class DemoRepositoryAdapter implements GitRepositoryPort {
-  private repoInfo: RepositoryInfo = { ...DEMO_REPOSITORY_INFO, activeOperation: null };
+  private repoInfo: RepositoryInfo = {
+    ...DEMO_REPOSITORY_INFO,
+    activeOperation: null,
+    remotes: ['origin'],
+  };
   private branches: Branch[] = DEMO_BRANCHES.map((b) => ({ ...b }));
   private tags: Tag[] = DEMO_TAGS.map((t) => ({ ...t }));
   private commits: Commit[] = DEMO_COMMITS.map((c) => ({ ...c, refs: [...c.refs] }));
@@ -54,7 +67,11 @@ export class DemoRepositoryAdapter implements GitRepositoryPort {
   }
 
   async getRepositoryInfo(_repoPath: string): Promise<Result<RepositoryInfo, AppError>> {
-    return ok({ ...this.repoInfo, activeOperation: this.activeOperation });
+    return ok({
+      ...this.repoInfo,
+      activeOperation: this.activeOperation,
+      remotes: [...(this.repoInfo.remotes ?? ['origin'])],
+    });
   }
 
   async getBranches(_repoPath: string): Promise<Result<Branch[], AppError>> {
@@ -449,6 +466,123 @@ export class DemoRepositoryAdapter implements GitRepositoryPort {
   ): Promise<Result<BranchOperationOutcome, AppError>> {
     this.activeOperation = null;
     return ok({ summary: `Aborted ${operation}` });
+  }
+
+  async fetch(
+    repoPath: string,
+    input: FetchInput,
+    onProgress?: RemoteProgressCallback,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    onProgress?.({
+      repoPath,
+      operation: 'fetch',
+      phase: 'Receiving objects',
+      percent: 50,
+      finished: false,
+    });
+    onProgress?.({
+      repoPath,
+      operation: 'fetch',
+      phase: 'Finished fetch',
+      percent: 100,
+      finished: true,
+    });
+    return ok({ summary: `Fetched from ${input.remote ?? 'origin'}` });
+  }
+
+  async pull(
+    repoPath: string,
+    input: PullInput,
+    onProgress?: RemoteProgressCallback,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    onProgress?.({
+      repoPath,
+      operation: 'pull',
+      phase: 'Receiving objects',
+      percent: 60,
+      finished: false,
+    });
+
+    const currentBranch = this.repoInfo.currentBranch;
+    if (currentBranch) {
+      this.branches = this.branches.map((b) =>
+        b.kind === 'local' && b.name === currentBranch ? { ...b, behind: 0 } : b,
+      );
+    }
+    this.repoInfo = { ...this.repoInfo, behind: 0 };
+
+    onProgress?.({
+      repoPath,
+      operation: 'pull',
+      phase: 'Finished pull',
+      percent: 100,
+      finished: true,
+    });
+    return ok({
+      summary:
+        input.strategy === 'rebase'
+          ? `Pulled and rebased ${currentBranch ?? 'HEAD'}`
+          : `Pulled ${input.remote ?? 'origin'}`,
+    });
+  }
+
+  async push(
+    repoPath: string,
+    input: PushInput,
+    onProgress?: RemoteProgressCallback,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    onProgress?.({
+      repoPath,
+      operation: 'push',
+      phase: 'Writing objects',
+      percent: 50,
+      finished: false,
+    });
+
+    try {
+      if (this.repoInfo.behind > 0 && !input.forceWithLease) {
+        return err(
+          nonFastForwardError(
+            'push rejected: remote contains commits you do not have locally (non-fast-forward)',
+            `Branch '${this.repoInfo.currentBranch ?? 'HEAD'}' is ${this.repoInfo.behind} commit(s) behind upstream.`,
+          ),
+        );
+      }
+
+      const currentBranch = this.repoInfo.currentBranch;
+      const headHash = this.repoInfo.headCommitHash;
+      if (currentBranch && headHash) {
+        const remoteName = input.remote ?? 'origin';
+        const trackingName = `${remoteName}/${currentBranch}`;
+        this.branches = this.branches.map((b) => {
+          if (b.kind === 'local' && b.name === currentBranch) {
+            return {
+              ...b,
+              upstream: b.upstream ?? trackingName,
+              ahead: 0,
+              behind: 0,
+            };
+          }
+          if (b.kind === 'remote' && b.name === trackingName) {
+            return { ...b, lastCommitHash: headHash.slice(0, 7) };
+          }
+          return b;
+        });
+      }
+      this.repoInfo = { ...this.repoInfo, ahead: 0, behind: 0 };
+      this.syncCommitRefs();
+      return ok({
+        summary: input.forceWithLease ? 'Force-pushed (--force-with-lease)' : 'Pushed to origin',
+      });
+    } finally {
+      onProgress?.({
+        repoPath,
+        operation: 'push',
+        phase: 'Finished push',
+        percent: 100,
+        finished: true,
+      });
+    }
   }
 
   private nextDemoHash(): string {

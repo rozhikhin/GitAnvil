@@ -76,6 +76,9 @@ function createMocks(): { git: GitRepositoryPort; store: WorkspaceStorePort } {
     rebaseBranch: vi.fn(),
     cherryPickCommit: vi.fn(),
     abortOperation: vi.fn(),
+    fetch: vi.fn(),
+    pull: vi.fn(),
+    push: vi.fn(),
   };
 
   const store: WorkspaceStorePort = {

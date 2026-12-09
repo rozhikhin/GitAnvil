@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  CloudDownload,
   FolderOpen,
   GitBranch,
   GitCommitHorizontal,
@@ -46,6 +49,10 @@ interface CommandPaletteProps {
   onRebaseBranch?: (branch: BranchDto) => void;
   onCherryPickCommit?: (commitHash: string) => void;
   onAbortOperation?: (operation: ActiveGitOperationDto) => void;
+  onFetch?: () => void;
+  onPull?: () => void;
+  onPullRebase?: () => void;
+  onPush?: () => void;
 }
 
 export function CommandPalette({
@@ -68,6 +75,10 @@ export function CommandPalette({
   onRebaseBranch,
   onCherryPickCommit,
   onAbortOperation,
+  onFetch,
+  onPull,
+  onPullRebase,
+  onPush,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -133,6 +144,46 @@ export function CommandPalette({
         icon: <RefreshCw size={14} />,
         run: onRefresh,
       },
+      ...(onFetch
+        ? [
+            {
+              id: 'git-fetch',
+              label: 'Git: Fetch All Remotes (--prune)',
+              icon: <CloudDownload size={14} />,
+              run: onFetch,
+            },
+          ]
+        : []),
+      ...(onPull
+        ? [
+            {
+              id: 'git-pull',
+              label: 'Git: Pull Remote Changes',
+              icon: <ArrowDownToLine size={14} />,
+              run: onPull,
+            },
+          ]
+        : []),
+      ...(onPullRebase
+        ? [
+            {
+              id: 'git-pull-rebase',
+              label: 'Git: Pull with Rebase',
+              icon: <GitPullRequest size={14} />,
+              run: onPullRebase,
+            },
+          ]
+        : []),
+      ...(onPush
+        ? [
+            {
+              id: 'git-push',
+              label: 'Git: Push to Remote',
+              icon: <ArrowUpFromLine size={14} />,
+              run: onPush,
+            },
+          ]
+        : []),
       {
         id: 'theme',
         label: `Appearance: Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Theme`,
@@ -207,9 +258,13 @@ export function CommandPalette({
       onAbortOperation,
       onCheckoutBranch,
       onCherryPickCommit,
+      onFetch,
       onMergeBranch,
       onOpenLocalRepo,
       onOpenNewBranch,
+      onPull,
+      onPullRebase,
+      onPush,
       onRebaseBranch,
       onRefresh,
       onSwitchToDemo,
