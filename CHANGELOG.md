@@ -2,7 +2,7 @@
 
 All notable changes to **GitAnvil** are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Conventional Commits](https://www.conventionalcommits.org/).
 
-## [Unreleased] — Phase 3 (Advanced Git Workflows)
+## [0.3.0] - 2026-12-09 — Phase 3 (Advanced Git Workflows)
 
 ### Added (`011-submodules-and-worktrees`)
 
