@@ -6,6 +6,7 @@ import { SplitHandle } from './components/SplitHandle';
 import { BranchesPane } from './features/branches/BranchesPane';
 import { CommitPanel } from './features/commit/CommitPanel';
 import { GitLogView } from './features/log/GitLogView';
+import { MergeConflictResolverModal } from './features/merge/MergeConflictResolverModal';
 import { ShelfPanel } from './features/shelf/ShelfPanel';
 import { StatusBar } from './features/workbench/StatusBar';
 import { ToolStripe } from './features/workbench/ToolStripe';
@@ -39,6 +40,10 @@ export function App() {
     shelfDiffFile,
     shelfDiff,
     shelfDiffMode,
+    conflictModalOpen,
+    conflictFilePath,
+    conflictDetails,
+    conflictLoading,
     commandPaletteOpen,
     initialize,
     refresh,
@@ -70,6 +75,10 @@ export function App() {
     rebaseBranch,
     cherryPickCommit,
     abortOperation,
+    continueOperation,
+    openConflictResolver,
+    closeConflictResolver,
+    resolveConflictFile,
     fetchRemote,
     pullRemote,
     pushRemote,
@@ -104,6 +113,9 @@ export function App() {
   }, [theme]);
 
   const repository = snapshot?.repository ?? null;
+  const conflictedFiles = snapshot
+    ? snapshot.changelists.flatMap((c) => c.files).filter((f) => f.status === 'conflicted')
+    : [];
 
   useEffect(() => {
     if (!repository) {
@@ -168,7 +180,7 @@ export function App() {
       {repository?.activeOperation && (
         <div
           role="status"
-          className="flex items-center justify-between border-b px-3 py-1.5 text-xs"
+          className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-xs"
           style={{
             backgroundColor: 'var(--diff-hunk-bg)',
             borderColor: 'var(--border-subtle)',
@@ -183,10 +195,31 @@ export function App() {
                 : repository.activeOperation === 'rebase'
                   ? 'Rebase in progress'
                   : 'Cherry-pick in progress'}
-              — resolve conflicts in Commit view or abort.
+              {conflictedFiles.length > 0
+                ? ` — ${conflictedFiles.length} conflicted file(s) remaining.`
+                : ' — all conflicts resolved; ready to continue.'}
             </span>
           </span>
           <div className="flex items-center gap-2">
+            {conflictedFiles.length > 0 && (
+              <button
+                type="button"
+                onClick={() => void openConflictResolver()}
+                className="rounded px-2 py-0.5 text-[11px] font-medium"
+                style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-text)' }}
+              >
+                Resolve Conflicts
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={loading || conflictedFiles.length > 0}
+              onClick={() => void continueOperation(repository.activeOperation!)}
+              className="rounded border px-2 py-0.5 text-[11px] font-medium hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              Continue {repository.activeOperation}
+            </button>
             <button
               type="button"
               onClick={() => setActiveTool('commit')}
@@ -204,6 +237,31 @@ export function App() {
               Abort {repository.activeOperation}
             </button>
           </div>
+        </div>
+      )}
+
+      {!repository?.activeOperation && conflictedFiles.length > 0 && (
+        <div
+          role="status"
+          className="flex items-center justify-between border-b px-3 py-1.5 text-xs"
+          style={{
+            backgroundColor: 'var(--diff-hunk-bg)',
+            borderColor: 'var(--border-subtle)',
+            color: 'var(--text-strong)',
+          }}
+        >
+          <span className="flex items-center gap-2 font-medium">
+            <AlertTriangle size={14} style={{ color: 'var(--status-conflicted)' }} />
+            <span>{conflictedFiles.length} conflicted file(s) in working tree.</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => void openConflictResolver()}
+            className="rounded px-2 py-0.5 text-[11px] font-medium"
+            style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-text)' }}
+          >
+            Resolve Conflicts
+          </button>
         </div>
       )}
 
@@ -362,6 +420,7 @@ export function App() {
               onShelveFiles={(paths) =>
                 createShelf(`WIP: ${paths.length} file(s)`, { paths, includeUntracked: true })
               }
+              onResolveConflict={(filePath) => void openConflictResolver(filePath)}
               onCreateChangelist={createChangelist}
               onMoveFile={moveFileToChangelist}
               onSetActiveChangelist={setActiveChangelist}
@@ -400,6 +459,7 @@ export function App() {
         currentBranch={repository?.currentBranch ?? null}
         selectedCommitHash={selectedCommitHash}
         activeOperation={repository?.activeOperation ?? null}
+        conflictedCount={conflictedFiles.length}
         onClose={() => setCommandPaletteOpen(false)}
         onSwitchTool={setActiveTool}
         onToggleBranches={toggleBranchesPane}
@@ -414,6 +474,8 @@ export function App() {
         onMergeBranch={(branch) => void mergeBranch(branch.name)}
         onRebaseBranch={(branch) => void rebaseBranch(branch.name)}
         onCherryPickCommit={(hash) => void cherryPickCommit(hash)}
+        onOpenConflictResolver={() => void openConflictResolver()}
+        onContinueOperation={(op) => void continueOperation(op)}
         onAbortOperation={(op) => void abortOperation(op)}
         onFetch={() => void fetchRemote(true)}
         onPull={() => void pullRemote('merge')}
@@ -434,6 +496,19 @@ export function App() {
         branchName={deleteBranchTarget}
         onClose={() => setDeleteBranchTarget(null)}
         onDelete={(name, force) => deleteBranch(name, force)}
+      />
+
+      <MergeConflictResolverModal
+        isOpen={conflictModalOpen}
+        loading={conflictLoading}
+        activeOperation={repository?.activeOperation ?? null}
+        conflictedFiles={conflictedFiles}
+        selectedFilePath={conflictFilePath}
+        details={conflictDetails}
+        onSelectFile={(filePath) => void openConflictResolver(filePath)}
+        onResolve={(input) => resolveConflictFile(input)}
+        onContinueOperation={(op) => continueOperation(op)}
+        onClose={closeConflictResolver}
       />
     </div>
   );

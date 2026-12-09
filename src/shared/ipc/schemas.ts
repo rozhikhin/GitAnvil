@@ -417,3 +417,79 @@ export const ApplyHunkRequestSchema = z.object({
   selectedLineIndices: z.array(z.number().int().nonnegative()).optional(),
 });
 export type ApplyHunkRequestDto = z.infer<typeof ApplyHunkRequestSchema>;
+
+export const ConflictKindSchema = z.enum([
+  'content',
+  'deleted-by-us',
+  'deleted-by-them',
+  'both-deleted',
+  'binary',
+]);
+export type ConflictKindDto = z.infer<typeof ConflictKindSchema>;
+
+export const ConflictResolutionModeSchema = z.enum(['content', 'ours', 'theirs', 'delete']);
+export type ConflictResolutionModeDto = z.infer<typeof ConflictResolutionModeSchema>;
+
+export const ConflictCommonSegmentSchema = z.object({
+  kind: z.literal('common'),
+  lines: z.array(z.string()),
+});
+export type ConflictCommonSegmentDto = z.infer<typeof ConflictCommonSegmentSchema>;
+
+export const ConflictHunkSegmentSchema = z.object({
+  kind: z.literal('conflict'),
+  id: z.number().int().nonnegative(),
+  oursLabel: z.string(),
+  theirsLabel: z.string(),
+  baseLines: z.array(z.string()).nullable(),
+  oursLines: z.array(z.string()),
+  theirsLines: z.array(z.string()),
+});
+export type ConflictHunkSegmentDto = z.infer<typeof ConflictHunkSegmentSchema>;
+
+export const ConflictSegmentSchema = z.discriminatedUnion('kind', [
+  ConflictCommonSegmentSchema,
+  ConflictHunkSegmentSchema,
+]);
+export type ConflictSegmentDto = z.infer<typeof ConflictSegmentSchema>;
+
+export const ConflictFileDetailsSchema = z.object({
+  filePath: z.string(),
+  kind: ConflictKindSchema,
+  isBinary: z.boolean(),
+  eol: z.enum(['\n', '\r\n']),
+  baseContent: z.string().nullable(),
+  oursContent: z.string().nullable(),
+  theirsContent: z.string().nullable(),
+  workingContent: z.string().nullable(),
+  oursLabel: z.string(),
+  theirsLabel: z.string(),
+  segments: z.array(ConflictSegmentSchema),
+});
+export type ConflictFileDetailsDto = z.infer<typeof ConflictFileDetailsSchema>;
+
+export const GetConflictDetailsRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  filePath: z.string().trim().min(1),
+});
+export type GetConflictDetailsRequestDto = z.infer<typeof GetConflictDetailsRequestSchema>;
+
+export const ResolveConflictRequestSchema = z
+  .object({
+    repoPath: z.string().trim().min(1),
+    filePath: z.string().trim().min(1),
+    resolutionMode: ConflictResolutionModeSchema.default('content'),
+    resolvedContent: z.string().optional(),
+    allowConflictMarkers: z.boolean().optional(),
+  })
+  .refine((data) => data.resolutionMode !== 'content' || data.resolvedContent !== undefined, {
+    message: 'Resolved content is required when resolutionMode is content',
+    path: ['resolvedContent'],
+  });
+export type ResolveConflictRequestDto = z.infer<typeof ResolveConflictRequestSchema>;
+
+export const ContinueOperationRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  operation: ActiveGitOperationSchema,
+});
+export type ContinueOperationRequestDto = z.infer<typeof ContinueOperationRequestSchema>;

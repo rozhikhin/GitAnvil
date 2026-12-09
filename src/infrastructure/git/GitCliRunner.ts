@@ -96,6 +96,31 @@ export class GitCliRunner {
     return this.runSpawnWithFallback(args, options, { stdin });
   }
 
+  async runBuffer(
+    args: readonly string[],
+    options: GitRunOptions,
+  ): Promise<Result<Buffer, AppError>> {
+    const fullArgs = buildGitArgs(args);
+
+    try {
+      return await this.executeBuffer(this.resolvedExecutable, fullArgs, options);
+    } catch (cause) {
+      const execErr = cause as NodeJS.ErrnoException;
+      if (execErr.code === 'ENOENT' && process.platform === 'win32') {
+        const discovered = await this.discoverWindowsGit();
+        if (discovered) {
+          this.resolvedExecutable = discovered;
+          try {
+            return await this.executeBuffer(discovered, fullArgs, options);
+          } catch (retryCause) {
+            return err(this.mapBufferExecError(args, retryCause));
+          }
+        }
+      }
+      return err(this.mapBufferExecError(args, cause));
+    }
+  }
+
   private async runSpawnWithFallback(
     args: readonly string[],
     options: GitRunOptions,
@@ -206,6 +231,34 @@ export class GitCliRunner {
       },
     });
     return ok({ stdout, stderr });
+  }
+
+  private async executeBuffer(
+    executable: string,
+    fullArgs: readonly string[],
+    options: GitRunOptions,
+  ): Promise<Result<Buffer, AppError>> {
+    const { stdout } = await execFileAsync(executable, [...fullArgs], {
+      cwd: options.cwd,
+      encoding: 'buffer',
+      maxBuffer: options.maxBufferBytes ?? 16 * 1024 * 1024,
+      windowsHide: true,
+      env: {
+        ...process.env,
+        GIT_TERMINAL_PROMPT: '0',
+        GIT_EDITOR: 'true',
+        LC_ALL: 'C',
+      },
+    });
+    return ok(Buffer.isBuffer(stdout) ? stdout : Buffer.from(stdout));
+  }
+
+  private mapBufferExecError(args: readonly string[], cause: unknown): AppError {
+    const mapped = this.mapExecError(args, cause, { cwd: '' });
+    if ('error' in mapped) {
+      return mapped.error;
+    }
+    return gitCommandError(`git ${args[0] ?? ''} failed`);
   }
 
   private mapExecError(

@@ -11,6 +11,8 @@ import type {
   CommitDetailsDto,
   CommitRequestDto,
   CommitResultDto,
+  ConflictFileDetailsDto,
+  ContinueOperationRequestDto,
   CreateBranchRequestDto,
   CreateChangelistRequestDto,
   CreateShelfRequestDto,
@@ -20,6 +22,7 @@ import type {
   FetchRequestDto,
   FileDiffDto,
   GetCommitDetailsRequestDto,
+  GetConflictDetailsRequestDto,
   GetFileDiffRequestDto,
   GetSnapshotRequestDto,
   InitialWorkspaceStateDto,
@@ -30,6 +33,7 @@ import type {
   PushRequestDto,
   RebaseBranchRequestDto,
   RemoteProgressEventDto,
+  ResolveConflictRequestDto,
   SetActiveChangelistRequestDto,
   SetThemeRequestDto,
   ThemeMode,
@@ -54,6 +58,15 @@ export interface GitAnvilApi {
   cherryPickCommit(req: CherryPickRequestDto): Promise<Result<BranchOperationResultDto, AppError>>;
   abortOperation(
     req: AbortOperationRequestDto,
+  ): Promise<Result<BranchOperationResultDto, AppError>>;
+  continueOperation(
+    req: ContinueOperationRequestDto,
+  ): Promise<Result<BranchOperationResultDto, AppError>>;
+  getConflictDetails(
+    req: GetConflictDetailsRequestDto,
+  ): Promise<Result<ConflictFileDetailsDto, AppError>>;
+  resolveConflict(
+    req: ResolveConflictRequestDto,
   ): Promise<Result<BranchOperationResultDto, AppError>>;
   fetch(req: FetchRequestDto): Promise<Result<BranchOperationResultDto, AppError>>;
   pull(req: PullRequestDto): Promise<Result<BranchOperationResultDto, AppError>>;

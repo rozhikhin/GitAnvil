@@ -288,4 +288,53 @@ describe('DemoRepositoryAdapter', () => {
     });
     expect(isOk(patchRes)).toBe(true);
   });
+
+  it('supports merge conflict trigger, 3-way inspection, resolution, continueOperation, and abortOperation in Demo mode', async () => {
+    const adapter = new DemoRepositoryAdapter();
+
+    // Merging fix/diff-unicode into default HEAD (feature/dag-renderer) triggers a 2-file conflict
+    const mergeConflict = await adapter.mergeBranch('demo://gitanvil', {
+      sourceBranch: 'fix/diff-unicode',
+    });
+    expect(isErr(mergeConflict) && mergeConflict.error.code).toBe('CONFLICT_ERROR');
+
+    const infoDuring = await adapter.getRepositoryInfo('demo://gitanvil');
+    expect(isOk(infoDuring) && infoDuring.value.activeOperation).toBe('merge');
+
+    const changes = await adapter.getWorkingTreeChanges('demo://gitanvil');
+    const conflicted = isOk(changes) ? changes.value.filter((f) => f.status === 'conflicted') : [];
+    expect(conflicted).toHaveLength(2);
+
+    // Inspect first conflicted file
+    const details = await adapter.getConflictDetails('demo://gitanvil', conflicted[0]!.path);
+    expect(isOk(details) && details.value.segments.some((s) => s.kind === 'conflict')).toBe(true);
+
+    // Continue blocked while conflicts remain
+    const blockedContinue = await adapter.continueOperation('demo://gitanvil', 'merge');
+    expect(isErr(blockedContinue) && blockedContinue.error.code).toBe('CONFLICT_ERROR');
+
+    // Resolve both conflicted files
+    for (const file of conflicted) {
+      const res = await adapter.resolveConflict('demo://gitanvil', {
+        filePath: file.path,
+        resolutionMode: 'content',
+        resolvedContent: '// resolved\n',
+      });
+      expect(isOk(res)).toBe(true);
+    }
+
+    // Continue now succeeds and clears activeOperation
+    const continued = await adapter.continueOperation('demo://gitanvil', 'merge');
+    expect(isOk(continued)).toBe(true);
+    const infoAfter = await adapter.getRepositoryInfo('demo://gitanvil');
+    expect(isOk(infoAfter) && infoAfter.value.activeOperation).toBeNull();
+
+    // Also test abort restores pre-conflict state on fresh adapter
+    const adapter2 = new DemoRepositoryAdapter();
+    await adapter2.mergeBranch('demo://gitanvil', { sourceBranch: 'fix/diff-unicode' });
+    const aborted = await adapter2.abortOperation('demo://gitanvil', 'merge');
+    expect(isOk(aborted)).toBe(true);
+    const afterAbort = await adapter2.getWorkingTreeChanges('demo://gitanvil');
+    expect(isOk(afterAbort) && afterAbort.value.some((f) => f.status === 'conflicted')).toBe(false);
+  });
 });

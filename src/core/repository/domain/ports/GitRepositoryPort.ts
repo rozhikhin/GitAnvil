@@ -1,6 +1,11 @@
 import type { Branch } from '@core/branches/domain/entities/Branch';
 import type { ShelfEntry } from '@core/branches/domain/entities/ShelfEntry';
 import type { Tag } from '@core/branches/domain/entities/Tag';
+import type {
+  ConflictFileDetails,
+  ConflictLineEnding,
+  ConflictResolutionMode,
+} from '@core/changes/domain/entities/ConflictFile';
 import type { FileChange } from '@core/changes/domain/entities/FileChange';
 import type { FileDiff } from '@core/changes/domain/entities/FileDiff';
 import type { Commit, CommitDetails, CommitFilter } from '@core/history/domain/entities/Commit';
@@ -111,6 +116,13 @@ export interface ApplyPatchInput {
   readonly reverse: boolean;
 }
 
+export interface ResolveConflictInput {
+  readonly filePath: string;
+  readonly resolutionMode: ConflictResolutionMode;
+  readonly resolvedContent?: string;
+  readonly eol?: ConflictLineEnding;
+}
+
 /**
  * Hexagonal port abstracting Git repository operations away from CLI / libgit2 / demo backends.
  */
@@ -156,6 +168,18 @@ export interface GitRepositoryPort {
   abortOperation(
     repoPath: string,
     operation: ActiveGitOperation,
+  ): Promise<Result<BranchOperationOutcome, AppError>>;
+  continueOperation(
+    repoPath: string,
+    operation: ActiveGitOperation,
+  ): Promise<Result<BranchOperationOutcome, AppError>>;
+  getConflictDetails(
+    repoPath: string,
+    filePath: string,
+  ): Promise<Result<ConflictFileDetails, AppError>>;
+  resolveConflict(
+    repoPath: string,
+    input: ResolveConflictInput,
   ): Promise<Result<BranchOperationOutcome, AppError>>;
   fetch(
     repoPath: string,

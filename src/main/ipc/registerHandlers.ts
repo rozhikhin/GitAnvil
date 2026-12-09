@@ -8,6 +8,7 @@ import {
   CheckoutRequestSchema,
   CherryPickRequestSchema,
   CommitRequestSchema,
+  ContinueOperationRequestSchema,
   CreateBranchRequestSchema,
   CreateChangelistRequestSchema,
   CreateShelfRequestSchema,
@@ -16,6 +17,7 @@ import {
   DropShelfRequestSchema,
   FetchRequestSchema,
   GetCommitDetailsRequestSchema,
+  GetConflictDetailsRequestSchema,
   GetFileDiffRequestSchema,
   GetSnapshotRequestSchema,
   MergeBranchRequestSchema,
@@ -25,6 +27,7 @@ import {
   PushRequestSchema,
   RebaseBranchRequestSchema,
   type RemoteProgressEventDto,
+  ResolveConflictRequestSchema,
   SetActiveChangelistRequestSchema,
   SetThemeRequestSchema,
 } from '@shared/ipc/schemas';
@@ -177,6 +180,33 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC_CHANNELS.GIT_ABORT_OPERATION, (_event, rawInput) =>
     withValidatedInput(AbortOperationRequestSchema, rawInput, (input) =>
       container.abortOperation(input),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.GIT_CONTINUE_OPERATION, (_event, rawInput) =>
+    withValidatedInput(ContinueOperationRequestSchema, rawInput, (input) =>
+      container.continueOperation(input),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.GIT_GET_CONFLICT_DETAILS, (_event, rawInput) =>
+    withValidatedInput(GetConflictDetailsRequestSchema, rawInput, (input) =>
+      container.getConflictDetails(input),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.GIT_RESOLVE_CONFLICT, (_event, rawInput) =>
+    withValidatedInput(
+      ResolveConflictRequestSchema,
+      rawInput,
+      ({ repoPath, filePath, resolutionMode, resolvedContent, allowConflictMarkers }) =>
+        container.resolveConflict({
+          repoPath,
+          filePath,
+          resolutionMode,
+          ...(resolvedContent !== undefined ? { resolvedContent } : {}),
+          ...(allowConflictMarkers !== undefined ? { allowConflictMarkers } : {}),
+        }),
     ),
   );
 

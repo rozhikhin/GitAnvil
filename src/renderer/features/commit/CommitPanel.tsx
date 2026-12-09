@@ -32,6 +32,7 @@ interface CommitPanelProps {
   onUnstageHunk?: (hunkIndex: number, selectedLineIndices?: number[]) => void;
   onRevertHunk?: (hunkIndex: number, selectedLineIndices?: number[]) => void;
   onShelveFiles?: (paths: string[]) => Promise<boolean>;
+  onResolveConflict?: (filePath: string) => void;
   onCreateChangelist: (name: string) => Promise<boolean>;
   onMoveFile: (filePath: string, targetChangelistId: string) => Promise<void>;
   onSetActiveChangelist: (changelistId: string) => Promise<void>;
@@ -55,6 +56,7 @@ export function CommitPanel({
   onUnstageHunk,
   onRevertHunk,
   onShelveFiles,
+  onResolveConflict,
   onCreateChangelist,
   onMoveFile,
   onSetActiveChangelist,
@@ -375,6 +377,19 @@ export function CommitPanel({
                         >
                           <FilePathLabel path={file.path} />
                         </button>
+                        {file.status === 'conflicted' && onResolveConflict && (
+                          <button
+                            type="button"
+                            onClick={() => onResolveConflict(file.path)}
+                            className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold"
+                            style={{
+                              backgroundColor: 'var(--status-conflicted)',
+                              color: '#ffffff',
+                            }}
+                          >
+                            Resolve...
+                          </button>
+                        )}
                         {file.staged && (
                           <span
                             className="shrink-0 rounded px-1 py-0.5 text-[9px] font-semibold uppercase"

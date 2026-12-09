@@ -29,6 +29,10 @@
   --diff-del-text: #ef9a9a;
   --diff-hunk-bg: #283d5b;
   --diff-hunk-text: #8ab4f8;
+  --conflict-ours-bg: #1e3a5f;
+  --conflict-theirs-bg: #243b2f;
+  --conflict-base-bg: #313335;
+  --conflict-marker-border: #c77d55;
 }
 
 [data-theme='light'] {
@@ -61,4 +65,8 @@
   --diff-del-text: #82071e;
   --diff-hunk-bg: #ddf4ff;
   --diff-hunk-text: #0969da;
+  --conflict-ours-bg: #e7f1ff;
+  --conflict-theirs-bg: #e6ffec;
+  --conflict-base-bg: #f0f2f5;
+  --conflict-marker-border: #d97706;
 }
