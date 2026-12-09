@@ -2,9 +2,9 @@
 node_modules/
 
 # Build outputs
-out/
-dist/
-release/
+/out/
+/dist/
+/release/
 .vite/
 
 # Test & coverage
