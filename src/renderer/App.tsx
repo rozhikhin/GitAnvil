@@ -7,6 +7,7 @@ import { BranchesPane } from './features/branches/BranchesPane';
 import { CommitPanel } from './features/commit/CommitPanel';
 import { GitLogView } from './features/log/GitLogView';
 import { MergeConflictResolverModal } from './features/merge/MergeConflictResolverModal';
+import { InteractiveRebaseModal } from './features/rebase/InteractiveRebaseModal';
 import { ShelfPanel } from './features/shelf/ShelfPanel';
 import { StatusBar } from './features/workbench/StatusBar';
 import { ToolStripe } from './features/workbench/ToolStripe';
@@ -44,6 +45,9 @@ export function App() {
     conflictFilePath,
     conflictDetails,
     conflictLoading,
+    rebaseModalOpen,
+    rebasePlan,
+    rebaseLoading,
     commandPaletteOpen,
     initialize,
     refresh,
@@ -76,6 +80,10 @@ export function App() {
     cherryPickCommit,
     abortOperation,
     continueOperation,
+    skipOperation,
+    openInteractiveRebase,
+    closeInteractiveRebase,
+    executeInteractiveRebase,
     openConflictResolver,
     closeConflictResolver,
     resolveConflictFile,
@@ -220,6 +228,18 @@ export function App() {
             >
               Continue {repository.activeOperation}
             </button>
+            {(repository.activeOperation === 'rebase' ||
+              repository.activeOperation === 'cherry-pick') && (
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => void skipOperation(repository.activeOperation!)}
+                className="rounded border px-2 py-0.5 text-[11px] hover:bg-[var(--bg-hover)] disabled:opacity-45"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                Skip {repository.activeOperation}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setActiveTool('commit')}
@@ -347,6 +367,7 @@ export function App() {
               }
               onMergeBranch={(branch) => void mergeBranch(branch.name)}
               onRebaseBranch={(branch) => void rebaseBranch(branch.name)}
+              onInteractiveRebaseBranch={(branch) => void openInteractiveRebase(branch.name)}
               onRequestDeleteBranch={(branch) => setDeleteBranchTarget(branch.name)}
             />
             <SplitHandle
@@ -388,6 +409,14 @@ export function App() {
                 setNewBranchDialog({ open: true, startPoint: hash })
               }
               onCherryPickCommit={(hash) => void cherryPickCommit(hash)}
+              onInteractiveRebaseFromCommit={(hash) => {
+                const row = snapshot.commitGraph.find((r) => r.commit.hash === hash);
+                const base =
+                  hash === snapshot.repository.headCommitHash
+                    ? (row?.commit.parentHashes[0] ?? null)
+                    : hash;
+                void openInteractiveRebase(base);
+              }}
             />
           ) : activeTool === 'commit' ? (
             <CommitPanel
@@ -474,8 +503,16 @@ export function App() {
         onMergeBranch={(branch) => void mergeBranch(branch.name)}
         onRebaseBranch={(branch) => void rebaseBranch(branch.name)}
         onCherryPickCommit={(hash) => void cherryPickCommit(hash)}
+        onOpenInteractiveRebase={() => {
+          const base =
+            selectedCommitHash && selectedCommitHash !== snapshot?.repository.headCommitHash
+              ? selectedCommitHash
+              : (headGraphRow?.commit.parentHashes[0] ?? null);
+          void openInteractiveRebase(base);
+        }}
         onOpenConflictResolver={() => void openConflictResolver()}
         onContinueOperation={(op) => void continueOperation(op)}
+        onSkipOperation={(op) => void skipOperation(op)}
         onAbortOperation={(op) => void abortOperation(op)}
         onFetch={() => void fetchRemote(true)}
         onPull={() => void pullRemote('merge')}
@@ -509,6 +546,14 @@ export function App() {
         onResolve={(input) => resolveConflictFile(input)}
         onContinueOperation={(op) => continueOperation(op)}
         onClose={closeConflictResolver}
+      />
+
+      <InteractiveRebaseModal
+        isOpen={rebaseModalOpen}
+        loading={rebaseLoading}
+        plan={rebasePlan}
+        onExecute={(base, entries) => executeInteractiveRebase(base, entries)}
+        onClose={closeInteractiveRebase}
       />
     </div>
   );

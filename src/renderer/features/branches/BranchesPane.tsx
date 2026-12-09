@@ -28,6 +28,7 @@ interface BranchesPaneProps {
   onCheckoutBranch?: (branch: BranchDto) => void;
   onMergeBranch?: (branch: BranchDto) => void;
   onRebaseBranch?: (branch: BranchDto) => void;
+  onInteractiveRebaseBranch?: (branch: BranchDto) => void;
   onRequestDeleteBranch?: (branch: BranchDto) => void;
 }
 
@@ -43,6 +44,7 @@ export function BranchesPane({
   onCheckoutBranch,
   onMergeBranch,
   onRebaseBranch,
+  onInteractiveRebaseBranch,
   onRequestDeleteBranch,
 }: BranchesPaneProps) {
   const [filterText, setFilterText] = useState('');
@@ -212,6 +214,7 @@ export function BranchesPane({
               onNewBranchFrom={onOpenNewBranch}
               onMerge={onMergeBranch}
               onRebase={onRebaseBranch}
+              onInteractiveRebase={onInteractiveRebaseBranch}
               onDelete={onRequestDeleteBranch}
             />
           ))}
@@ -287,6 +290,7 @@ function BranchItemRow({
   onNewBranchFrom,
   onMerge,
   onRebase,
+  onInteractiveRebase,
   onDelete,
 }: {
   branch: BranchDto;
@@ -300,9 +304,12 @@ function BranchItemRow({
   onNewBranchFrom?: ((startPoint?: string) => void) | undefined;
   onMerge?: ((branch: BranchDto) => void) | undefined;
   onRebase?: ((branch: BranchDto) => void) | undefined;
+  onInteractiveRebase?: ((branch: BranchDto) => void) | undefined;
   onDelete?: ((branch: BranchDto) => void) | undefined;
 }) {
-  const hasActions = Boolean(onCheckout || onNewBranchFrom || onMerge || onRebase || onDelete);
+  const hasActions = Boolean(
+    onCheckout || onNewBranchFrom || onMerge || onRebase || onInteractiveRebase || onDelete,
+  );
   const isLocal = branch.kind === 'local';
 
   return (
@@ -366,6 +373,7 @@ function BranchItemRow({
           onNewBranchFrom={onNewBranchFrom}
           onMerge={onMerge}
           onRebase={onRebase}
+          onInteractiveRebase={onInteractiveRebase}
           onDelete={onDelete}
         />
       )}
@@ -404,6 +412,7 @@ function BranchActionMenu({
   onNewBranchFrom,
   onMerge,
   onRebase,
+  onInteractiveRebase,
   onDelete,
 }: {
   branch: BranchDto;
@@ -413,6 +422,7 @@ function BranchActionMenu({
   onNewBranchFrom?: (startPoint?: string) => void;
   onMerge?: (branch: BranchDto) => void;
   onRebase?: (branch: BranchDto) => void;
+  onInteractiveRebase?: (branch: BranchDto) => void;
   onDelete?: (branch: BranchDto) => void;
 }) {
   return (
@@ -483,6 +493,20 @@ function BranchActionMenu({
           <span>
             Rebase {headLabel} onto {branch.name}
           </span>
+        </button>
+      )}
+      {branch.kind === 'local' && !branch.isHead && onInteractiveRebase && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            onInteractiveRebase(branch);
+            onClose();
+          }}
+          className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs hover:bg-[var(--bg-hover)]"
+        >
+          <GitPullRequest size={12} />
+          <span>Interactive Rebase onto {branch.name}...</span>
         </button>
       )}
       {branch.kind === 'local' && !branch.isHead && onDelete && (

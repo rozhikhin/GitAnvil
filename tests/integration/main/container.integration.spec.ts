@@ -267,4 +267,38 @@ describe('Main Composition Root (createAppContainer)', () => {
       expect(continued.value.snapshot.repository.activeOperation).toBeNull();
     }
   });
+
+  it('loads and executes interactive rebase plans through createAppContainer', async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'gitanvil-container-rebase-'));
+    cleanups.push(() => rm(tempDir, { recursive: true, force: true }));
+
+    const container = createAppContainer(join(tempDir, 'workspace.json'), '0.2.0');
+    const plan = await container.getInteractiveRebasePlan({
+      repoPath: 'demo://gitanvil',
+      baseCommit: 'd7c3e4f',
+    });
+    expect(isOk(plan)).toBe(true);
+    if (!isOk(plan)) return;
+
+    const rebased = await container.executeInteractiveRebase({
+      repoPath: 'demo://gitanvil',
+      baseCommit: 'd7c3e4f',
+      entries: plan.value.entries.map((e, i) =>
+        i === plan.value.entries.length - 1
+          ? {
+              hash: e.hash,
+              subject: e.subject,
+              action: 'reword',
+              newMessage: 'feat: container reworded',
+            }
+          : { hash: e.hash, subject: e.subject, action: 'pick' },
+      ),
+    });
+    expect(isOk(rebased)).toBe(true);
+    if (isOk(rebased)) {
+      expect(rebased.value.snapshot.commitGraph[0]?.commit.subject).toBe(
+        'feat: container reworded',
+      );
+    }
+  });
 });

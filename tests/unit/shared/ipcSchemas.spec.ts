@@ -19,18 +19,22 @@ import {
   DeleteChangelistRequestSchema,
   DiffScopeSchema,
   DropShelfRequestSchema,
+  ExecuteInteractiveRebaseRequestSchema,
   FetchRequestSchema,
   GetCommitDetailsRequestSchema,
   GetConflictDetailsRequestSchema,
   GetFileDiffRequestSchema,
+  GetInteractiveRebasePlanRequestSchema,
   GetSnapshotRequestSchema,
   HunkActionSchema,
+  InteractiveRebasePlanSchema,
   MergeBranchRequestSchema,
   MoveFileToChangelistRequestSchema,
   OpenRepositoryRequestSchema,
   PullRequestSchema,
   PullStrategySchema,
   PushRequestSchema,
+  RebaseActionSchema,
   RebaseBranchRequestSchema,
   RemoteProgressEventSchema,
   RemoteSyncOperationSchema,
@@ -38,6 +42,7 @@ import {
   ResolveConflictRequestSchema,
   SetActiveChangelistRequestSchema,
   SetThemeRequestSchema,
+  SkipOperationRequestSchema,
 } from '@shared/ipc/schemas';
 import { IPC_CHANNELS } from '@shared/ipc/channels';
 import {
@@ -468,6 +473,64 @@ describe('IPC Channels & Zod Schemas', () => {
             oursLines: ['const a = 1;'],
             theirsLines: ['const a = 2;'],
           },
+        ],
+      }).success,
+    ).toBe(true);
+  });
+
+  it('validates interactive rebase and skipOperation schemas', () => {
+    for (const action of ['pick', 'reword', 'edit', 'squash', 'fixup', 'drop']) {
+      expect(RebaseActionSchema.safeParse(action).success).toBe(true);
+    }
+    expect(RebaseActionSchema.safeParse('amend').success).toBe(false);
+
+    expect(
+      SkipOperationRequestSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+        operation: 'rebase',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      GetInteractiveRebasePlanRequestSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+        baseCommit: null,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      InteractiveRebasePlanSchema.safeParse({
+        baseCommit: 'aaaa1111',
+        branchName: 'feat/demo',
+        entries: [
+          {
+            hash: 'bbbb2222',
+            shortHash: 'bbbb222',
+            subject: 'feat: first',
+            body: '',
+            authorName: 'Tester',
+            authoredAt: '2026-12-09T12:00:00Z',
+            action: 'pick',
+          },
+        ],
+      }).success,
+    ).toBe(true);
+
+    expect(
+      ExecuteInteractiveRebaseRequestSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+        baseCommit: 'aaaa1111',
+        entries: [],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      ExecuteInteractiveRebaseRequestSchema.safeParse({
+        repoPath: 'demo://gitanvil',
+        baseCommit: 'aaaa1111',
+        entries: [
+          { hash: 'bbbb2222', subject: 'feat: one', action: 'reword', newMessage: 'feat: clean' },
+          { hash: 'cccc3333', subject: 'fix: two', action: 'fixup' },
         ],
       }).success,
     ).toBe(true);

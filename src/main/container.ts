@@ -1,4 +1,5 @@
 import type { Branch } from '@core/branches/domain/entities/Branch';
+import type { InteractiveRebasePlan } from '@core/branches/domain/entities/InteractiveRebase';
 import type { ShelfEntry } from '@core/branches/domain/entities/ShelfEntry';
 import type { Tag } from '@core/branches/domain/entities/Tag';
 import type { BranchOperationOutput } from '@core/branches/application/BranchOperationOutput';
@@ -21,7 +22,13 @@ import {
   type ContinueOperationUseCaseInput,
   type MergeBranchUseCaseInput,
   type RebaseBranchUseCaseInput,
+  type SkipOperationUseCaseInput,
 } from '@core/branches/application/IntegrateBranchUseCase';
+import {
+  InteractiveRebaseUseCase,
+  type ExecuteInteractiveRebaseUseCaseInput,
+  type GetInteractiveRebasePlanInput,
+} from '@core/branches/application/InteractiveRebaseUseCase';
 import {
   ManageShelfUseCase,
   type ApplyShelfUseCaseInput,
@@ -80,6 +87,7 @@ import type {
   CreateShelfInput,
   DeleteBranchInput,
   DropShelfInput,
+  ExecuteInteractiveRebaseInput,
   FetchInput,
   GetFileDiffOptions,
   GitRepositoryPort,
@@ -212,6 +220,27 @@ class RoutingGitRepositoryAdapter implements GitRepositoryPort {
     return this.resolve(repoPath).continueOperation(repoPath, operation);
   }
 
+  skipOperation(
+    repoPath: string,
+    operation: ActiveGitOperation,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    return this.resolve(repoPath).skipOperation(repoPath, operation);
+  }
+
+  getInteractiveRebasePlan(
+    repoPath: string,
+    baseCommit: string | null,
+  ): Promise<Result<InteractiveRebasePlan, AppError>> {
+    return this.resolve(repoPath).getInteractiveRebasePlan(repoPath, baseCommit);
+  }
+
+  executeInteractiveRebase(
+    repoPath: string,
+    input: ExecuteInteractiveRebaseInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    return this.resolve(repoPath).executeInteractiveRebase(repoPath, input);
+  }
+
   getConflictDetails(
     repoPath: string,
     filePath: string,
@@ -303,6 +332,13 @@ export interface AppContainer {
   continueOperation(
     input: ContinueOperationUseCaseInput,
   ): Promise<Result<BranchOperationOutput, AppError>>;
+  skipOperation(input: SkipOperationUseCaseInput): Promise<Result<BranchOperationOutput, AppError>>;
+  getInteractiveRebasePlan(
+    input: GetInteractiveRebasePlanInput,
+  ): Promise<Result<InteractiveRebasePlan, AppError>>;
+  executeInteractiveRebase(
+    input: ExecuteInteractiveRebaseUseCaseInput,
+  ): Promise<Result<BranchOperationOutput, AppError>>;
   getConflictDetails(
     input: GetConflictDetailsInput,
   ): Promise<Result<ConflictFileDetails, AppError>>;
@@ -352,6 +388,7 @@ export function createAppContainer(workspaceFilePath: string, appVersion: string
   const createBranchUseCase = new CreateBranchUseCase(gitAdapter, getWorkspaceSnapshot);
   const deleteBranchUseCase = new DeleteBranchUseCase(gitAdapter, getWorkspaceSnapshot);
   const integrateBranchUseCase = new IntegrateBranchUseCase(gitAdapter, getWorkspaceSnapshot);
+  const interactiveRebaseUseCase = new InteractiveRebaseUseCase(gitAdapter, getWorkspaceSnapshot);
   const remoteSyncUseCase = new RemoteSyncUseCase(gitAdapter, getWorkspaceSnapshot);
   const manageShelfUseCase = new ManageShelfUseCase(gitAdapter, getWorkspaceSnapshot);
   const applyHunkActionUseCase = new ApplyHunkActionUseCase(gitAdapter, getWorkspaceSnapshot);
@@ -467,6 +504,18 @@ export function createAppContainer(workspaceFilePath: string, appVersion: string
 
     continueOperation(input: ContinueOperationUseCaseInput) {
       return integrateBranchUseCase.continueOperation(input);
+    },
+
+    skipOperation(input: SkipOperationUseCaseInput) {
+      return integrateBranchUseCase.skipOperation(input);
+    },
+
+    getInteractiveRebasePlan(input: GetInteractiveRebasePlanInput) {
+      return interactiveRebaseUseCase.getPlan(input);
+    },
+
+    executeInteractiveRebase(input: ExecuteInteractiveRebaseUseCaseInput) {
+      return interactiveRebaseUseCase.execute(input);
     },
 
     getConflictDetails(input: GetConflictDetailsInput) {

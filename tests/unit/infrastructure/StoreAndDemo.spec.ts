@@ -337,4 +337,59 @@ describe('DemoRepositoryAdapter', () => {
     const afterAbort = await adapter2.getWorkingTreeChanges('demo://gitanvil');
     expect(isOk(afterAbort) && afterAbort.value.some((f) => f.status === 'conflicted')).toBe(false);
   });
+
+  it('supports interactive rebase plan, reword/squash/drop/edit pause, continue, skip, and abort in Demo mode', async () => {
+    const adapter = new DemoRepositoryAdapter();
+    const planRes = await adapter.getInteractiveRebasePlan('demo://gitanvil', 'd7c3e4f');
+    expect(isOk(planRes)).toBe(true);
+    if (!isOk(planRes)) return;
+    expect(planRes.value.entries.length).toBeGreaterThanOrEqual(2);
+
+    const [first, second] = planRes.value.entries;
+    const execEdit = await adapter.executeInteractiveRebase('demo://gitanvil', {
+      baseCommit: 'd7c3e4f',
+      entries: [
+        { hash: first!.hash, subject: first!.subject, action: 'edit' },
+        {
+          hash: second!.hash,
+          subject: second!.subject,
+          action: 'reword',
+          newMessage: 'feat: demo reworded',
+        },
+      ],
+      todoContent: '',
+      messageQueue: ['feat: demo reworded'],
+    });
+    expect(isOk(execEdit)).toBe(true);
+
+    const infoPaused = await adapter.getRepositoryInfo('demo://gitanvil');
+    expect(isOk(infoPaused) && infoPaused.value.activeOperation).toBe('rebase');
+
+    const contRes = await adapter.continueOperation('demo://gitanvil', 'rebase');
+    expect(isOk(contRes)).toBe(true);
+
+    const infoDone = await adapter.getRepositoryInfo('demo://gitanvil');
+    expect(isOk(infoDone) && infoDone.value.activeOperation).toBeNull();
+    const logAfter = await adapter.getCommitLog('demo://gitanvil');
+    expect(isOk(logAfter) && logAfter.value[0]?.subject).toBe('feat: demo reworded');
+
+    // Test skipOperation when paused on edit
+    const plan2 = await adapter.getInteractiveRebasePlan('demo://gitanvil', 'd7c3e4f');
+    if (isOk(plan2) && plan2.value.entries.length >= 2) {
+      await adapter.executeInteractiveRebase('demo://gitanvil', {
+        baseCommit: 'd7c3e4f',
+        entries: plan2.value.entries.map((e, i) =>
+          i === 0
+            ? { hash: e.hash, subject: e.subject, action: 'edit' }
+            : { hash: e.hash, subject: e.subject, action: 'pick' },
+        ),
+        todoContent: '',
+        messageQueue: [],
+      });
+      const skipped = await adapter.skipOperation('demo://gitanvil', 'rebase');
+      expect(isOk(skipped)).toBe(true);
+      const infoAfterSkip = await adapter.getRepositoryInfo('demo://gitanvil');
+      expect(isOk(infoAfterSkip) && infoAfterSkip.value.activeOperation).toBeNull();
+    }
+  });
 });

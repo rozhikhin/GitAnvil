@@ -1,4 +1,9 @@
 import type { Branch } from '@core/branches/domain/entities/Branch';
+import type {
+  InteractiveRebaseEntry,
+  InteractiveRebasePlan,
+  InteractiveRebaseStepInput,
+} from '@core/branches/domain/entities/InteractiveRebase';
 import type { ShelfEntry } from '@core/branches/domain/entities/ShelfEntry';
 import type { Tag } from '@core/branches/domain/entities/Tag';
 import type { ConflictFileDetails } from '@core/changes/domain/entities/ConflictFile';
@@ -20,6 +25,7 @@ import type {
   CreateShelfInput,
   DeleteBranchInput,
   DropShelfInput,
+  ExecuteInteractiveRebaseInput,
   FetchInput,
   GetFileDiffOptions,
   GitRepositoryPort,
@@ -73,6 +79,9 @@ export class DemoRepositoryAdapter implements GitRepositoryPort {
   private conflictedFiles = new Map<string, ConflictFileDetails>();
   private preConflictWorkingTree: FileChange[] | null = null;
   private pendingMergeSource: string | null = null;
+  private pendingRebaseRemaining: InteractiveRebaseStepInput[] | null = null;
+  private pendingRebaseCurrentBaseHash: string | null = null;
+  private preRebaseHeadHash: string | null = null;
 
   async isValidRepository(_repoPath: string): Promise<Result<boolean, AppError>> {
     return ok(true);
@@ -531,6 +540,13 @@ export class DemoRepositoryAdapter implements GitRepositoryPort {
       this.workingTreeChanges = this.preConflictWorkingTree;
       this.preConflictWorkingTree = null;
     }
+    if (this.preRebaseHeadHash !== null) {
+      const origHash = this.preRebaseHeadHash;
+      this.preRebaseHeadHash = null;
+      this.pendingRebaseRemaining = null;
+      this.pendingRebaseCurrentBaseHash = null;
+      this.moveHeadPointer(origHash, this.repoInfo.currentBranch, this.repoInfo.isDetachedHead);
+    }
     this.repoInfo = { ...this.repoInfo, activeOperation: null };
     return ok({ summary: `Aborted ${operation}` });
   }
@@ -550,6 +566,14 @@ export class DemoRepositoryAdapter implements GitRepositoryPort {
           `Conflicted files: ${remaining.join(', ')}`,
         ),
       );
+    }
+
+    if (this.pendingRebaseRemaining !== null) {
+      const remaining = this.pendingRebaseRemaining;
+      const baseHash = this.pendingRebaseCurrentBaseHash ?? this.repoInfo.headCommitHash;
+      this.pendingRebaseRemaining = null;
+      this.pendingRebaseCurrentBaseHash = null;
+      return this.applyDemoRebaseEntries(remaining, baseHash);
     }
 
     const headCommit = this.findCommitByHashOrPrefix(this.repoInfo.headCommitHash ?? '');
@@ -581,9 +605,172 @@ export class DemoRepositoryAdapter implements GitRepositoryPort {
     this.activeOperation = null;
     this.pendingMergeSource = null;
     this.preConflictWorkingTree = null;
+    this.preRebaseHeadHash = null;
     this.workingTreeChanges = this.workingTreeChanges.filter((f) => !f.staged);
     this.moveHeadPointer(newHash, this.repoInfo.currentBranch, this.repoInfo.isDetachedHead);
     return ok({ summary: `Continued ${operation}` });
+  }
+
+  async skipOperation(
+    _repoPath: string,
+    operation: ActiveGitOperation,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    if (operation === 'merge') {
+      return err(validationError('Skip is only supported for rebase and cherry-pick operations'));
+    }
+    this.conflictedFiles.clear();
+    if (this.preConflictWorkingTree !== null) {
+      this.workingTreeChanges = this.preConflictWorkingTree;
+      this.preConflictWorkingTree = null;
+    }
+
+    if (this.pendingRebaseRemaining !== null) {
+      const remaining = this.pendingRebaseRemaining;
+      const baseHash = this.pendingRebaseCurrentBaseHash ?? this.repoInfo.headCommitHash;
+      this.pendingRebaseRemaining = null;
+      this.pendingRebaseCurrentBaseHash = null;
+      return this.applyDemoRebaseEntries(remaining, baseHash);
+    }
+
+    this.activeOperation = null;
+    this.preRebaseHeadHash = null;
+    this.repoInfo = { ...this.repoInfo, activeOperation: null };
+    return ok({ summary: `Skipped current ${operation} commit` });
+  }
+
+  async getInteractiveRebasePlan(
+    _repoPath: string,
+    baseCommit: string | null,
+  ): Promise<Result<InteractiveRebasePlan, AppError>> {
+    const headCommit = this.findCommitByHashOrPrefix(this.repoInfo.headCommitHash ?? '');
+    if (!headCommit) {
+      return err(validationError('No HEAD commit found in Demo repository'));
+    }
+
+    const baseTarget = baseCommit ? this.resolveRefToCommit(baseCommit) : null;
+    if (baseCommit && !baseTarget) {
+      return err(validationError(`Base commit not found: ${baseCommit}`));
+    }
+
+    const headReachable = this.collectReachableHashes('HEAD') ?? new Set<string>();
+    const baseReachable = baseTarget
+      ? (this.collectReachableHashes(baseTarget.hash) ?? new Set<string>())
+      : new Set<string>();
+
+    const collected = this.commits
+      .filter(
+        (c) =>
+          headReachable.has(c.hash) && !baseReachable.has(c.hash) && c.parentHashes.length <= 1,
+      )
+      .reverse();
+
+    const entries: InteractiveRebaseEntry[] = collected.map((c) => ({
+      hash: c.hash,
+      shortHash: c.shortHash,
+      subject: c.subject,
+      body: c.body,
+      authorName: c.authorName,
+      authoredAt: c.authoredAt,
+      action: 'pick',
+    }));
+
+    if (entries.length === 0) {
+      return err(validationError('No commits available to rebase in the selected range'));
+    }
+
+    return ok({
+      baseCommit: baseTarget?.hash ?? null,
+      branchName: this.repoInfo.currentBranch,
+      entries,
+    });
+  }
+
+  async executeInteractiveRebase(
+    _repoPath: string,
+    input: ExecuteInteractiveRebaseInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    const baseCommit = input.baseCommit ? this.resolveRefToCommit(input.baseCommit) : null;
+    this.preRebaseHeadHash = this.repoInfo.headCommitHash;
+    return this.applyDemoRebaseEntries(input.entries, baseCommit?.hash ?? null);
+  }
+
+  private applyDemoRebaseEntries(
+    entries: readonly InteractiveRebaseStepInput[],
+    initialBaseHash: string | null,
+  ): Result<BranchOperationOutcome, AppError> {
+    let baseHash = initialBaseHash;
+
+    for (let idx = 0; idx < entries.length; idx++) {
+      const step = entries[idx]!;
+      if (step.action === 'drop') continue;
+
+      const orig = this.findCommitByHashOrPrefix(step.hash);
+      const origSubject = orig?.subject ?? step.subject;
+      const origBody = orig?.body ?? '';
+
+      if ((step.action === 'squash' || step.action === 'fixup') && baseHash) {
+        const prevIndex = this.commits.findIndex((c) => c.hash === baseHash);
+        const prev = prevIndex >= 0 ? this.commits[prevIndex] : undefined;
+        if (prev) {
+          const squashedHash = this.nextDemoHash();
+          const newMsg =
+            step.action === 'squash' && step.newMessage?.trim() ? step.newMessage.trim() : null;
+          const [msgSubject, ...msgBodyLines] = (newMsg ?? prev.subject).split('\n');
+          this.commits[prevIndex] = {
+            ...prev,
+            hash: squashedHash,
+            shortHash: squashedHash.slice(0, 7),
+            subject: (msgSubject ?? prev.subject).trim(),
+            body:
+              newMsg !== null
+                ? msgBodyLines.join('\n').trim()
+                : step.action === 'squash'
+                  ? [prev.body, origSubject, origBody].filter(Boolean).join('\n\n')
+                  : prev.body,
+          };
+          baseHash = squashedHash;
+        }
+        continue;
+      }
+
+      const rebasedHash = this.nextDemoHash();
+      const rawMsg =
+        step.action === 'reword' && step.newMessage?.trim() ? step.newMessage.trim() : origSubject;
+      const [subject, ...bodyLines] = rawMsg.split('\n');
+      const rebased: Commit = {
+        hash: rebasedHash,
+        shortHash: rebasedHash.slice(0, 7),
+        parentHashes: baseHash ? [baseHash] : [],
+        authorName: orig?.authorName ?? 'You (Demo User)',
+        authorEmail: orig?.authorEmail ?? 'you@gitanvil.dev',
+        authoredAt: new Date().toISOString(),
+        subject: (subject ?? origSubject).trim(),
+        body: step.action === 'reword' ? bodyLines.join('\n').trim() : origBody,
+        refs: [],
+      };
+      this.commits = [rebased, ...this.commits];
+      baseHash = rebasedHash;
+
+      if (step.action === 'edit') {
+        this.activeOperation = 'rebase';
+        this.pendingRebaseRemaining = entries.slice(idx + 1);
+        this.pendingRebaseCurrentBaseHash = baseHash;
+        this.moveHeadPointer(baseHash, this.repoInfo.currentBranch, this.repoInfo.isDetachedHead);
+        return ok({
+          summary: 'Interactive rebase paused for edit — use Continue, Skip, or Abort',
+        });
+      }
+    }
+
+    this.activeOperation = null;
+    this.pendingRebaseRemaining = null;
+    this.pendingRebaseCurrentBaseHash = null;
+    this.preRebaseHeadHash = null;
+    if (baseHash) {
+      this.moveHeadPointer(baseHash, this.repoInfo.currentBranch, this.repoInfo.isDetachedHead);
+    }
+    this.repoInfo = { ...this.repoInfo, activeOperation: null };
+    return ok({ summary: `Completed interactive rebase (${entries.length} commit(s))` });
   }
 
   async getConflictDetails(

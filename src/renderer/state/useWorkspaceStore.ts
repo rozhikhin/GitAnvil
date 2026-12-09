@@ -9,6 +9,8 @@ import type {
   ConflictResolutionModeDto,
   FileDiffDto,
   HunkActionDto,
+  InteractiveRebasePlanDto,
+  InteractiveRebasePlanItemInputDto,
   PullStrategyDto,
   RecentRepositoryDto,
   RemoteProgressEventDto,
@@ -28,6 +30,7 @@ let logDiffSeq = 0;
 let commitDiffSeq = 0;
 let shelfDiffSeq = 0;
 let conflictSeq = 0;
+let rebaseSeq = 0;
 
 export interface WorkspaceState {
   loading: boolean;
@@ -64,6 +67,10 @@ export interface WorkspaceState {
   conflictFilePath: string | null;
   conflictDetails: ConflictFileDetailsDto | null;
   conflictLoading: boolean;
+
+  rebaseModalOpen: boolean;
+  rebasePlan: InteractiveRebasePlanDto | null;
+  rebaseLoading: boolean;
 
   commandPaletteOpen: boolean;
 
@@ -104,6 +111,13 @@ export interface WorkspaceState {
   cherryPickCommit(commitHash: string): Promise<boolean>;
   abortOperation(operation: ActiveGitOperationDto): Promise<boolean>;
   continueOperation(operation: ActiveGitOperationDto): Promise<boolean>;
+  skipOperation(operation: ActiveGitOperationDto): Promise<boolean>;
+  openInteractiveRebase(baseCommit: string | null): Promise<void>;
+  closeInteractiveRebase(): void;
+  executeInteractiveRebase(
+    baseCommit: string | null,
+    entries: InteractiveRebasePlanItemInputDto[],
+  ): Promise<boolean>;
   openConflictResolver(filePath?: string): Promise<void>;
   closeConflictResolver(): void;
   resolveConflictFile(input: {
@@ -225,6 +239,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     conflictFilePath: null,
     conflictDetails: null,
     conflictLoading: false,
+
+    rebaseModalOpen: false,
+    rebasePlan: null,
+    rebaseLoading: false,
 
     commandPaletteOpen: false,
 
@@ -741,6 +759,83 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
           conflictDetails: null,
           conflictLoading: false,
         });
+      }
+      return result.ok;
+    },
+
+    async skipOperation(operation: ActiveGitOperationDto) {
+      const result = await runBranchMutation(() =>
+        gitAnvilClient.skipOperation({
+          repoPath: get().activeRepoPath,
+          operation,
+        }),
+      );
+      if (result.ok) {
+        set({
+          conflictModalOpen: false,
+          conflictFilePath: null,
+          conflictDetails: null,
+          conflictLoading: false,
+        });
+      }
+      return result.ok;
+    },
+
+    async openInteractiveRebase(baseCommit: string | null) {
+      const seq = ++rebaseSeq;
+      set({
+        rebaseModalOpen: true,
+        rebasePlan: null,
+        rebaseLoading: true,
+        error: null,
+        errorCode: null,
+      });
+
+      const res = await gitAnvilClient.getInteractiveRebasePlan({
+        repoPath: get().activeRepoPath,
+        baseCommit,
+      });
+      if (seq !== rebaseSeq) return;
+
+      if (isErr(res)) {
+        set({
+          rebaseModalOpen: false,
+          rebasePlan: null,
+          rebaseLoading: false,
+          error: res.error.message,
+          errorCode: res.error.code,
+        });
+        return;
+      }
+
+      set({
+        rebaseLoading: false,
+        rebasePlan: res.value,
+      });
+    },
+
+    closeInteractiveRebase() {
+      ++rebaseSeq;
+      set({
+        rebaseModalOpen: false,
+        rebasePlan: null,
+        rebaseLoading: false,
+      });
+    },
+
+    async executeInteractiveRebase(
+      baseCommit: string | null,
+      entries: InteractiveRebasePlanItemInputDto[],
+    ) {
+      const result = await runBranchMutation(() =>
+        gitAnvilClient.executeInteractiveRebase({
+          repoPath: get().activeRepoPath,
+          baseCommit,
+          entries,
+        }),
+      );
+      if (result.ok || result.errorCode === 'CONFLICT_ERROR') {
+        get().closeInteractiveRebase();
       }
       return result.ok;
     },

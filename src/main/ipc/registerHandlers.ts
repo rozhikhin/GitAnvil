@@ -15,10 +15,12 @@ import {
   DeleteBranchRequestSchema,
   DeleteChangelistRequestSchema,
   DropShelfRequestSchema,
+  ExecuteInteractiveRebaseRequestSchema,
   FetchRequestSchema,
   GetCommitDetailsRequestSchema,
   GetConflictDetailsRequestSchema,
   GetFileDiffRequestSchema,
+  GetInteractiveRebasePlanRequestSchema,
   GetSnapshotRequestSchema,
   MergeBranchRequestSchema,
   MoveFileToChangelistRequestSchema,
@@ -30,6 +32,7 @@ import {
   ResolveConflictRequestSchema,
   SetActiveChangelistRequestSchema,
   SetThemeRequestSchema,
+  SkipOperationRequestSchema,
 } from '@shared/ipc/schemas';
 import { unexpectedError, validationError, type AppError } from '@shared/kernel/errors';
 import { err, ok, type Result } from '@shared/kernel/result';
@@ -186,6 +189,36 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC_CHANNELS.GIT_CONTINUE_OPERATION, (_event, rawInput) =>
     withValidatedInput(ContinueOperationRequestSchema, rawInput, (input) =>
       container.continueOperation(input),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.GIT_SKIP_OPERATION, (_event, rawInput) =>
+    withValidatedInput(SkipOperationRequestSchema, rawInput, (input) =>
+      container.skipOperation(input),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.GIT_REBASE_GET_PLAN, (_event, rawInput) =>
+    withValidatedInput(GetInteractiveRebasePlanRequestSchema, rawInput, (input) =>
+      container.getInteractiveRebasePlan(input),
+    ),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.GIT_REBASE_EXECUTE_INTERACTIVE, (_event, rawInput) =>
+    withValidatedInput(
+      ExecuteInteractiveRebaseRequestSchema,
+      rawInput,
+      ({ repoPath, baseCommit, entries }) =>
+        container.executeInteractiveRebase({
+          repoPath,
+          baseCommit,
+          entries: entries.map((e) => ({
+            hash: e.hash,
+            subject: e.subject,
+            action: e.action,
+            ...(e.newMessage !== undefined ? { newMessage: e.newMessage } : {}),
+          })),
+        }),
     ),
   );
 

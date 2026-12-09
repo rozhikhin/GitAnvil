@@ -1,5 +1,13 @@
 import { observeElementRect, useVirtualizer } from '@tanstack/react-virtual';
-import { GitBranch, GitPullRequestCreate, Plus, Search, User, X } from 'lucide-react';
+import {
+  GitBranch,
+  GitPullRequest,
+  GitPullRequestCreate,
+  Plus,
+  Search,
+  User,
+  X,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type {
   CommitDetailsDto,
@@ -30,6 +38,7 @@ interface GitLogViewProps {
   onCheckoutCommit?: (commitHash: string) => void;
   onCreateBranchFromCommit?: (commitHash: string) => void;
   onCherryPickCommit?: (commitHash: string) => void;
+  onInteractiveRebaseFromCommit?: (commitHash: string) => void;
 }
 
 const ROW_HEIGHT = 28;
@@ -59,6 +68,7 @@ export function GitLogView({
   onCheckoutCommit,
   onCreateBranchFromCommit,
   onCherryPickCommit,
+  onInteractiveRebaseFromCommit,
 }: GitLogViewProps) {
   const [queryInput, setQueryInput] = useState(filter.query ?? '');
   const [authorInput, setAuthorInput] = useState(filter.author ?? '');
@@ -401,6 +411,7 @@ export function GitLogView({
             onCheckoutCommit={onCheckoutCommit}
             onCreateBranchFromCommit={onCreateBranchFromCommit}
             onCherryPickCommit={onCherryPickCommit}
+            onInteractiveRebaseFromCommit={onInteractiveRebaseFromCommit}
           />
         </div>
 
@@ -473,6 +484,20 @@ export function GitLogView({
             >
               <GitPullRequestCreate size={12} />
               <span>Cherry-Pick Commit</span>
+            </button>
+          )}
+          {onInteractiveRebaseFromCommit && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onInteractiveRebaseFromCommit(contextMenu.commitHash);
+                setContextMenu(null);
+              }}
+              className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs hover:bg-[var(--bg-hover)]"
+            >
+              <GitPullRequest size={12} />
+              <span>Interactive Rebase...</span>
             </button>
           )}
         </div>

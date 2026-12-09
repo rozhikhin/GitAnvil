@@ -3,6 +3,7 @@ import {
   Copy,
   GitBranch,
   GitCommitHorizontal,
+  GitPullRequest,
   GitPullRequestCreate,
   Plus,
 } from 'lucide-react';
@@ -18,6 +19,7 @@ interface CommitDetailsPaneProps {
   onCheckoutCommit?: (commitHash: string) => void;
   onCreateBranchFromCommit?: (commitHash: string) => void;
   onCherryPickCommit?: (commitHash: string) => void;
+  onInteractiveRebaseFromCommit?: (commitHash: string) => void;
 }
 
 export function CommitDetailsPane({
@@ -27,6 +29,7 @@ export function CommitDetailsPane({
   onCheckoutCommit,
   onCreateBranchFromCommit,
   onCherryPickCommit,
+  onInteractiveRebaseFromCommit,
 }: CommitDetailsPaneProps) {
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -152,7 +155,10 @@ export function CommitDetailsPane({
           </div>
         )}
 
-        {(onCheckoutCommit || onCreateBranchFromCommit || onCherryPickCommit) && (
+        {(onCheckoutCommit ||
+          onCreateBranchFromCommit ||
+          onCherryPickCommit ||
+          onInteractiveRebaseFromCommit) && (
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
             {onCheckoutCommit && (
               <button
@@ -188,6 +194,18 @@ export function CommitDetailsPane({
               >
                 <GitPullRequestCreate size={11} />
                 <span>Cherry-Pick</span>
+              </button>
+            )}
+            {onInteractiveRebaseFromCommit && (
+              <button
+                type="button"
+                aria-label="Interactive rebase from commit"
+                onClick={() => onInteractiveRebaseFromCommit(commit.hash)}
+                className="flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] hover:bg-[var(--bg-hover)]"
+                style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+              >
+                <GitPullRequest size={11} />
+                <span>Interactive Rebase...</span>
               </button>
             )}
           </div>

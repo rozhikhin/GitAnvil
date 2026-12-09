@@ -21,6 +21,10 @@ const api: GitAnvilApi = {
   cherryPickCommit: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_CHERRY_PICK, req),
   abortOperation: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_ABORT_OPERATION, req),
   continueOperation: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_CONTINUE_OPERATION, req),
+  skipOperation: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_SKIP_OPERATION, req),
+  getInteractiveRebasePlan: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_REBASE_GET_PLAN, req),
+  executeInteractiveRebase: (req) =>
+    ipcRenderer.invoke(IPC_CHANNELS.GIT_REBASE_EXECUTE_INTERACTIVE, req),
   getConflictDetails: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_GET_CONFLICT_DETAILS, req),
   resolveConflict: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_RESOLVE_CONFLICT, req),
   fetch: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_FETCH, req),

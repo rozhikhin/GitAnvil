@@ -158,6 +158,7 @@ describe('GitLogView', () => {
     const onCheckoutCommit = vi.fn();
     const onCreateBranchFromCommit = vi.fn();
     const onCherryPickCommit = vi.fn();
+    const onInteractiveRebaseFromCommit = vi.fn();
 
     render(
       <GitLogView
@@ -176,6 +177,7 @@ describe('GitLogView', () => {
         onCheckoutCommit={onCheckoutCommit}
         onCreateBranchFromCommit={onCreateBranchFromCommit}
         onCherryPickCommit={onCherryPickCommit}
+        onInteractiveRebaseFromCommit={onInteractiveRebaseFromCommit}
       />,
     );
 
@@ -187,6 +189,9 @@ describe('GitLogView', () => {
 
     await user.click(screen.getByRole('button', { name: 'Cherry-pick commit' }));
     expect(onCherryPickCommit).toHaveBeenCalledWith('aaaa1111bbbb2222');
+
+    await user.click(screen.getByRole('button', { name: 'Interactive rebase from commit' }));
+    expect(onInteractiveRebaseFromCommit).toHaveBeenCalledWith('aaaa1111bbbb2222');
 
     // Also verify row right-click context menu
     const tableRows = screen.getAllByRole('row');

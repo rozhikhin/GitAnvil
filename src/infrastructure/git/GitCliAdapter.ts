@@ -1,6 +1,11 @@
-import { readFile, stat, writeFile } from 'node:fs/promises';
-import { basename, resolve, sep } from 'node:path';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, join, resolve, sep } from 'node:path';
 import type { Branch } from '@core/branches/domain/entities/Branch';
+import type {
+  InteractiveRebaseEntry,
+  InteractiveRebasePlan,
+} from '@core/branches/domain/entities/InteractiveRebase';
 import type { ShelfEntry } from '@core/branches/domain/entities/ShelfEntry';
 import type { Tag } from '@core/branches/domain/entities/Tag';
 import type {
@@ -35,6 +40,7 @@ import type {
   CreateShelfInput,
   DeleteBranchInput,
   DropShelfInput,
+  ExecuteInteractiveRebaseInput,
   FetchInput,
   GetFileDiffOptions,
   GitRepositoryPort,
@@ -482,6 +488,151 @@ export class GitCliAdapter implements GitRepositoryPort {
     const res = await this.runner.run([operation, '--continue'], { cwd: repoPath });
     if (isErr(res)) return err(classifyGitError(`continue ${operation}`, res.error));
     return ok({ summary: `Continued ${operation}` });
+  }
+
+  async skipOperation(
+    repoPath: string,
+    operation: ActiveGitOperation,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    if (operation === 'merge') {
+      return err(validationError('Skip is only supported for rebase and cherry-pick operations'));
+    }
+    const res = await this.runner.run([operation, '--skip'], { cwd: repoPath });
+    if (isErr(res)) return err(classifyGitError(`skip ${operation}`, res.error));
+    return ok({ summary: `Skipped current ${operation} commit` });
+  }
+
+  async getInteractiveRebasePlan(
+    repoPath: string,
+    baseCommit: string | null,
+  ): Promise<Result<InteractiveRebasePlan, AppError>> {
+    if (baseCommit !== null && baseCommit.trim().startsWith('-')) {
+      return err(validationError('Base commit reference must not start with "-"'));
+    }
+
+    const infoRes = await this.getRepositoryInfo(repoPath);
+    if (isErr(infoRes)) return infoRes;
+
+    const range = baseCommit ? `${baseCommit.trim()}..HEAD` : 'HEAD';
+    const logRes = await this.runner.run(
+      ['log', '--reverse', '--no-merges', `--format=${GIT_LOG_FORMAT}`, range],
+      { cwd: repoPath },
+    );
+    if (isErr(logRes)) {
+      return err(classifyGitError('load interactive rebase plan', logRes.error));
+    }
+
+    const commits = parseGitLog(logRes.value.stdout);
+    if (commits.length === 0) {
+      return err(validationError('No commits available to rebase in the selected range'));
+    }
+
+    const entries: InteractiveRebaseEntry[] = commits.map((c) => ({
+      hash: c.hash,
+      shortHash: c.shortHash,
+      subject: c.subject,
+      body: c.body,
+      authorName: c.authorName,
+      authoredAt: c.authoredAt,
+      action: 'pick',
+    }));
+
+    return ok({
+      baseCommit: baseCommit ? baseCommit.trim() : null,
+      branchName: infoRes.value.currentBranch,
+      entries,
+    });
+  }
+
+  async executeInteractiveRebase(
+    repoPath: string,
+    input: ExecuteInteractiveRebaseInput,
+  ): Promise<Result<BranchOperationOutcome, AppError>> {
+    if (input.baseCommit !== null && input.baseCommit.trim().startsWith('-')) {
+      return err(validationError('Base commit reference must not start with "-"'));
+    }
+
+    const tempDir = await mkdtemp(join(tmpdir(), 'gitanvil-rebase-'));
+    try {
+      const todoPath = join(tempDir, 'plan.todo');
+      const messagesPath = join(tempDir, 'messages.json');
+      const seqEditorPath = join(tempDir, 'seq-editor.cjs');
+      const msgEditorPath = join(tempDir, 'msg-editor.cjs');
+
+      await writeFile(todoPath, input.todoContent, 'utf8');
+      await writeFile(
+        messagesPath,
+        JSON.stringify({ index: 0, queue: input.messageQueue }),
+        'utf8',
+      );
+      await writeFile(
+        seqEditorPath,
+        [
+          "const fs = require('node:fs');",
+          'const target = process.argv[2];',
+          'const planPath = process.env.GITANVIL_REBASE_TODO;',
+          'if (!target || !planPath) process.exit(1);',
+          "fs.writeFileSync(target, fs.readFileSync(planPath, 'utf8'), 'utf8');",
+          '',
+        ].join('\n'),
+        'utf8',
+      );
+      await writeFile(
+        msgEditorPath,
+        [
+          "const fs = require('node:fs');",
+          'const target = process.argv[2];',
+          'const queuePath = process.env.GITANVIL_REBASE_MESSAGES;',
+          'if (!target || !queuePath) process.exit(0);',
+          "const state = JSON.parse(fs.readFileSync(queuePath, 'utf8'));",
+          'if (state.index < state.queue.length) {',
+          '  const msg = state.queue[state.index];',
+          '  state.index += 1;',
+          "  fs.writeFileSync(queuePath, JSON.stringify(state), 'utf8');",
+          "  if (typeof msg === 'string' && msg.trim().length > 0) {",
+          "    fs.writeFileSync(target, msg.endsWith('\\n') ? msg : msg + '\\n', 'utf8');",
+          '  }',
+          '}',
+          '',
+        ].join('\n'),
+        'utf8',
+      );
+
+      const nodeExec = this.toGitBashExecutablePath(process.execPath);
+      const seqScript = this.toGitBashExecutablePath(seqEditorPath);
+      const msgScript = this.toGitBashExecutablePath(msgEditorPath);
+      const seqCmd = `${this.quotePosixArg(nodeExec)} ${this.quotePosixArg(seqScript)}`;
+      const msgCmd = `${this.quotePosixArg(nodeExec)} ${this.quotePosixArg(msgScript)}`;
+
+      const rebaseArgs = ['rebase', '-i', input.baseCommit ? input.baseCommit.trim() : '--root'];
+      const res = await this.runner.run(rebaseArgs, {
+        cwd: repoPath,
+        env: {
+          ELECTRON_RUN_AS_NODE: '1',
+          GITANVIL_REBASE_TODO: todoPath,
+          GITANVIL_REBASE_MESSAGES: messagesPath,
+          GIT_SEQUENCE_EDITOR: seqCmd,
+          GIT_EDITOR: msgCmd,
+        },
+      });
+
+      if (isErr(res)) {
+        return err(classifyGitError('interactive rebase', res.error));
+      }
+
+      const activeOp = await this.detectActiveOperation(repoPath);
+      if (activeOp === 'rebase') {
+        return ok({
+          summary: 'Interactive rebase paused for edit — use Continue, Skip, or Abort',
+        });
+      }
+
+      return ok({
+        summary: `Completed interactive rebase (${input.entries.length} commit(s))`,
+      });
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
   }
 
   async getConflictDetails(
@@ -1015,6 +1166,14 @@ export class GitCliAdapter implements GitRepositoryPort {
       if (buffer[i] === 0) return true;
     }
     return false;
+  }
+
+  private toGitBashExecutablePath(filePath: string): string {
+    return process.platform === 'win32' ? filePath.replace(/\\/g, '/') : filePath;
+  }
+
+  private quotePosixArg(value: string): string {
+    return `'${value.replace(/'/g, `'\\''`)}'`;
   }
 
   private resolveContainedFilePath(repoPath: string, filePath: string): Result<string, AppError> {

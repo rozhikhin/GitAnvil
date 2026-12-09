@@ -493,3 +493,58 @@ export const ContinueOperationRequestSchema = z.object({
   operation: ActiveGitOperationSchema,
 });
 export type ContinueOperationRequestDto = z.infer<typeof ContinueOperationRequestSchema>;
+
+export const SkipOperationRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  operation: ActiveGitOperationSchema,
+});
+export type SkipOperationRequestDto = z.infer<typeof SkipOperationRequestSchema>;
+
+export const RebaseActionSchema = z.enum(['pick', 'reword', 'edit', 'squash', 'fixup', 'drop']);
+export type RebaseActionDto = z.infer<typeof RebaseActionSchema>;
+
+export const InteractiveRebaseEntrySchema = z.object({
+  hash: z.string().min(4),
+  shortHash: z.string().min(4),
+  subject: z.string(),
+  body: z.string(),
+  authorName: z.string(),
+  authoredAt: z.string(),
+  action: RebaseActionSchema,
+  newMessage: z.string().optional(),
+});
+export type InteractiveRebaseEntryDto = z.infer<typeof InteractiveRebaseEntrySchema>;
+
+export const InteractiveRebasePlanSchema = z.object({
+  baseCommit: z.string().nullable(),
+  branchName: z.string().nullable(),
+  entries: z.array(InteractiveRebaseEntrySchema),
+});
+export type InteractiveRebasePlanDto = z.infer<typeof InteractiveRebasePlanSchema>;
+
+export const GetInteractiveRebasePlanRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  baseCommit: z.string().trim().min(1).nullable(),
+});
+export type GetInteractiveRebasePlanRequestDto = z.infer<
+  typeof GetInteractiveRebasePlanRequestSchema
+>;
+
+export const InteractiveRebasePlanItemInputSchema = z.object({
+  hash: z.string().trim().min(4),
+  subject: z.string(),
+  action: RebaseActionSchema,
+  newMessage: z.string().optional(),
+});
+export type InteractiveRebasePlanItemInputDto = z.infer<
+  typeof InteractiveRebasePlanItemInputSchema
+>;
+
+export const ExecuteInteractiveRebaseRequestSchema = z.object({
+  repoPath: z.string().trim().min(1),
+  baseCommit: z.string().trim().min(1).nullable(),
+  entries: z.array(InteractiveRebasePlanItemInputSchema).min(1),
+});
+export type ExecuteInteractiveRebaseRequestDto = z.infer<
+  typeof ExecuteInteractiveRebaseRequestSchema
+>;
