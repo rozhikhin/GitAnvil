@@ -1,11 +1,13 @@
 {
   "name": "gitanvil",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "author": "GitAnvil Contributors",
   "homepage": "https://github.com/gitanvil/gitanvil",
+  "repository": "https://github.com/gitanvil/gitanvil",
   "description": "Cross-platform desktop Git client built with Electron, React, TypeScript, OpenSpec, DDD, and TDD.",
   "main": "./out/main/index.js",
+  "desktopName": "gitanvil.desktop",
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
@@ -13,6 +15,7 @@
     "dist:appimage": "electron-vite build && electron-builder --linux AppImage",
     "dist:linux": "electron-vite build && electron-builder --linux",
     "dist:win": "electron-vite build && electron-builder --win",
+    "dist:checksums": "node scripts/generate-checksums.mjs dist",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",

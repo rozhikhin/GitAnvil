@@ -676,7 +676,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
 
   return {
     ...initialSession,
-    appVersion: '0.3.0',
+    appVersion: '0.4.0',
     theme: 'dark',
     activeRepoPath: 'demo://gitanvil',
     openTabs: [{ path: 'demo://gitanvil', name: 'GitAnvil Demo', isDemo: true }],

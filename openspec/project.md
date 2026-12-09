@@ -14,16 +14,16 @@ GitAnvil brings clarity, high information density, and fast workflows into a sta
   - Diff Viewer with Unified and Side-by-Side modes
   - Branches tree (`HEAD`, `Local`, `Remote`, `Tags`) and Shelf preview
   - Linux (`AppImage`, `deb`) and Windows (`nsis`, `portable`) cross-platform support and dual-OS CI
-- **Phase 2 — Core Git Operations (Next)**:
+- **Phase 2 — Core Git Operations (Completed)**:
   - Checkout, Create Branch, Merge, Rebase, Cherry-Pick, Fetch/Pull/Push with progress & credential status
   - Interactive Shelve / Unshelve and Git Stash management
   - Hunk/line-level partial staging and reverting
-- **Phase 3 — Advanced Git Workflows**:
+- **Phase 3 — Advanced Git Workflows (Completed)**:
   - 3-Way Merge Conflict Resolver (Theirs / Result / Yours)
   - Interactive Rebase visual editor (pick, reword, edit, squash, fixup, drop)
   - File History, Annotate / Git Blame gutter, Submodules, Worktrees
-- **Phase 4 — Polish & Distribution**:
-  - Multi-tab repository workspaces, Virtualized rendering for 100k+ commits, `electron-builder` packaging
+- **Phase 4 — Polish & Distribution (Completed)**:
+  - Multi-tab repository workspaces, Virtualized rendering for 100k+ commits, signed `electron-builder` packaging & tag releases
 
 ## Bounded Contexts & Ubiquitous Language
 
