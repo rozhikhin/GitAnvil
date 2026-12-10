@@ -1,8 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, AlertTriangle, X } from 'lucide-react';
+import { DEFAULT_UI_FONT_SIZE } from '@shared/ipc/schemas';
 import { CreateBranchDialog, DeleteBranchDialog } from './components/BranchDialog';
 import { CommandPalette } from './components/CommandPalette';
 import { SplitHandle } from './components/SplitHandle';
+import {
+  MIN_PANE_SIZE_PX,
+  SPLIT_HANDLE_SIZE_PX,
+  clampPaneSize,
+} from './components/paneSizing';
 import { BranchesPane } from './features/branches/BranchesPane';
 import { CommitPanel } from './features/commit/CommitPanel';
 import { FileHistoryBlameModal } from './features/history/FileHistoryBlameModal';
@@ -15,8 +21,10 @@ import { RepoTabBar, type TabStatusIndicator } from './features/workbench/RepoTa
 import { ToolStripe } from './features/workbench/ToolStripe';
 import { TopToolbar } from './features/workbench/TopToolbar';
 import { SubmodulesWorktreesPanel } from './features/workspace/SubmodulesWorktreesPanel';
+import { useFontZoomShortcuts } from './hooks/useFontZoomShortcuts';
 import { gitAnvilClient } from './services/gitAnvilClient';
 import { useWorkspaceStore } from './state/useWorkspaceStore';
+import { applyUiFontSize } from './utils/fontSize';
 
 export function App() {
   const {
@@ -27,6 +35,7 @@ export function App() {
     remoteProgress,
     appVersion,
     theme,
+    uiFontSize,
     activeRepoPath,
     openTabs,
     tabSessions,
@@ -81,6 +90,10 @@ export function App() {
     selectAndOpenRepository,
     switchToDemo,
     setTheme,
+    setUiFontSize,
+    stepUiFontSize,
+    applyExternalSettings,
+    openSettingsWindow,
     setActiveTool,
     toggleBranchesPane,
     setCommitFilter,
@@ -141,6 +154,7 @@ export function App() {
   } = useWorkspaceStore();
 
   const [branchesWidth, setBranchesWidth] = useState(240);
+  const workspaceBodyRef = useRef<HTMLDivElement | null>(null);
   const [newBranchDialog, setNewBranchDialog] = useState<{
     open: boolean;
     startPoint?: string;
@@ -158,8 +172,23 @@ export function App() {
   }, [setRemoteProgress]);
 
   useEffect(() => {
+    return gitAnvilClient.onSettingsChanged((settings) => {
+      applyExternalSettings(settings);
+    });
+  }, [applyExternalSettings]);
+
+  useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
+
+  useEffect(() => {
+    applyUiFontSize(uiFontSize);
+  }, [uiFontSize]);
+
+  useFontZoomShortcuts({
+    onStep: (delta) => void stepUiFontSize(delta),
+    onReset: () => void setUiFontSize(DEFAULT_UI_FONT_SIZE),
+  });
 
   const repository = snapshot?.repository ?? null;
   const conflictedFiles = snapshot
@@ -182,6 +211,9 @@ export function App() {
       if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyK' || e.key.toLowerCase() === 'k')) {
         e.preventDefault();
         setCommandPaletteOpen(!commandPaletteOpen);
+      } else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'Comma') {
+        e.preventDefault();
+        void openSettingsWindow();
       } else if (e.ctrlKey && e.code === 'Tab') {
         e.preventDefault();
         void cycleTab(e.shiftKey ? 'prev' : 'next');
@@ -216,6 +248,7 @@ export function App() {
     commandPaletteOpen,
     cycleTab,
     openTabs.length,
+    openSettingsWindow,
     setActiveTool,
     setCommandPaletteOpen,
     switchTabByIndex,
@@ -259,6 +292,7 @@ export function App() {
         onPull={() => void pullRemote('merge')}
         onPush={() => void pushRemote({ setUpstream: true })}
         onToggleTheme={() => void setTheme(theme === 'dark' ? 'light' : 'dark')}
+        onOpenSettings={() => void openSettingsWindow()}
         onOpenCommandPalette={() => setCommandPaletteOpen(true)}
       />
 
@@ -419,7 +453,7 @@ export function App() {
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div ref={workspaceBodyRef} className="flex min-h-0 flex-1 overflow-hidden">
         <ToolStripe
           activeTool={activeTool}
           showBranchesPane={showBranchesPane}
@@ -464,13 +498,19 @@ export function App() {
               orientation="vertical"
               label="Resize branches sidebar"
               onDragDelta={(delta) =>
-                setBranchesWidth((w) => Math.max(170, Math.min(420, w + delta)))
+                setBranchesWidth((w) =>
+                  clampPaneSize(
+                    w + delta,
+                    workspaceBodyRef.current?.clientWidth ?? 0,
+                    48 + SPLIT_HANDLE_SIZE_PX + MIN_PANE_SIZE_PX,
+                  ),
+                )
               }
             />
           </>
         )}
 
-        <main className="flex min-w-0 flex-1 overflow-hidden">
+        <main className="flex min-w-[50px] flex-1 overflow-hidden">
           {!snapshot ? (
             <div
               className="flex flex-1 items-center justify-center text-xs"
@@ -489,6 +529,7 @@ export function App() {
               selectedDiffFile={logDiffFile}
               activeDiff={logDiff}
               diffViewMode={logDiffMode}
+              uiFontSize={uiFontSize}
               hasMore={hasMoreCommits}
               loadingMore={loadingMoreCommits}
               onLoadMore={() => void loadMoreCommits()}
@@ -624,6 +665,7 @@ export function App() {
         onSwitchTool={setActiveTool}
         onToggleBranches={toggleBranchesPane}
         onToggleTheme={() => void setTheme(theme === 'dark' ? 'light' : 'dark')}
+        onOpenSettings={() => void openSettingsWindow()}
         onOpenLocalRepo={() => void selectAndOpenRepository()}
         onSwitchToDemo={() => void switchToDemo()}
         onRefresh={() => void refresh()}

@@ -6,7 +6,7 @@ GitAnvil is engineered from day one using **Spec-Driven Development (OpenSpec)**
 
 ## Key Features (Walking Skeleton)
 
-- **Workbench UI**: Dark & Light themes, top toolbar with repository switcher and branch widget, left tool window stripe (`Commit`, `Git Log`, `Shelf`, `Branches`), status bar, and `Ctrl+K` Command Palette.
+- **Workbench UI**: Dark & Light themes, dedicated Settings window (`Ctrl+,`) with persistent global UI font size (`9px`–`24px`, `Ctrl + Mouse Wheel` zoom across all panels), top toolbar with repository switcher and branch widget, left tool window stripe (`Commit`, `Git Log`, `Shelf`, `Branches`, `Submodules & Worktrees`), flexible split panes resizable down to `50px`, status bar, and `Ctrl+K` Command Palette.
 - **Git Log & Interactive DAG**: Deterministic multi-lane SVG commit graph, branch/tag pills, commit filters (search, branch, author), and commit details panel.
 - **Commit & Changelists**: Working-tree Changelists (`Default Changelist` + custom changelists), file selection checkboxes, move-to-changelist, commit message subject length indicator (72-char guideline), `Amend`, and pre-commit `TODO`/`FIXME` checks.
 - **Diff Viewer**: Instant toggle between **Unified** and **Side-by-Side** layouts, line numbers, semantic diff colors, and hunk navigation.

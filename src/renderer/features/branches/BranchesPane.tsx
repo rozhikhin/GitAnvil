@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import type { BranchDto, RepositoryInfoDto, TagDto } from '@shared/ipc/schemas';
+import { MIN_PANE_SIZE_PX } from '../../components/paneSizing';
 
 interface BranchesPaneProps {
   repository?: RepositoryInfoDto | null;
@@ -92,9 +93,11 @@ export function BranchesPane({
   return (
     <aside
       aria-label="Branches Tree"
-      className="flex shrink-0 flex-col border-r"
+      className="flex shrink-0 flex-col overflow-hidden border-r"
       style={{
         width,
+        minWidth: MIN_PANE_SIZE_PX,
+        maxWidth: 'calc(100% - 102px)',
         backgroundColor: 'var(--bg-surface)',
         borderColor: 'var(--border-subtle)',
       }}

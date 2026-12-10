@@ -16,6 +16,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Settings,
   Sun,
   XCircle,
 } from 'lucide-react';
@@ -54,6 +55,7 @@ interface CommandPaletteProps {
   onSwitchTool: (tool: ActiveToolTab) => void;
   onToggleBranches: () => void;
   onToggleTheme: () => void;
+  onOpenSettings?: () => void;
   onOpenLocalRepo: () => void;
   onSwitchToDemo: () => void;
   onRefresh: () => void;
@@ -96,6 +98,7 @@ export function CommandPalette({
   onSwitchTool,
   onToggleBranches,
   onToggleTheme,
+  onOpenSettings,
   onOpenLocalRepo,
   onSwitchToDemo,
   onRefresh,
@@ -277,6 +280,17 @@ export function CommandPalette({
         icon: theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />,
         run: onToggleTheme,
       },
+      ...(onOpenSettings
+        ? [
+            {
+              id: 'open-settings',
+              label: 'Preferences: Open Settings',
+              shortcut: 'Ctrl+,',
+              icon: <Settings size={14} />,
+              run: onOpenSettings,
+            },
+          ]
+        : []),
       ...(onOpenNewBranch
         ? [
             {
@@ -442,6 +456,7 @@ export function CommandPalette({
       onOpenInteractiveRebase,
       onOpenLocalRepo,
       onOpenNewBranch,
+      onOpenSettings,
       onPrevTab,
       onPull,
       onPullRebase,

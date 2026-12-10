@@ -8,6 +8,7 @@ import type { GitAnvilApi } from '@shared/ipc/api';
 import type {
   InitialWorkspaceStateDto,
   RemoteProgressEventDto,
+  WorkspaceSettingsDto,
   WorkspaceSnapshotDto,
 } from '@shared/ipc/schemas';
 import { branchNotMergedError, nonFastForwardError } from '@shared/kernel/errors';
@@ -98,11 +99,14 @@ const sampleSnapshot: WorkspaceSnapshotDto = {
 
 function installMockBridge(): GitAnvilApi & {
   emitProgress: (event: RemoteProgressEventDto) => void;
+  emitSettingsChanged: (settings: WorkspaceSettingsDto) => void;
 } {
   let progressListener: ((event: RemoteProgressEventDto) => void) | null = null;
+  let settingsListener: ((settings: WorkspaceSettingsDto) => void) | null = null;
   const initial: InitialWorkspaceStateDto = {
     appVersion: '0.1.0',
     theme: 'dark',
+    uiFontSize: 13,
     activeRepoPath: 'demo://gitanvil',
     openTabs: [
       {
@@ -143,6 +147,15 @@ function installMockBridge(): GitAnvilApi & {
     selectDirectory: vi.fn().mockResolvedValue(ok(null)),
     switchToDemo: vi.fn().mockResolvedValue(ok(sampleSnapshot)),
     setTheme: vi.fn().mockImplementation(({ theme }) => Promise.resolve(ok(theme))),
+    getSettings: vi.fn().mockResolvedValue(ok({ theme: 'dark', uiFontSize: 13 })),
+    setUiFontSize: vi.fn().mockImplementation(({ uiFontSize }) => Promise.resolve(ok(uiFontSize))),
+    openSettingsWindow: vi.fn().mockResolvedValue(ok(undefined)),
+    onSettingsChanged: vi.fn((listener) => {
+      settingsListener = listener;
+      return () => {
+        settingsListener = null;
+      };
+    }),
     getSnapshot: vi.fn().mockResolvedValue(ok(sampleSnapshot)),
     getCommitLogPage: vi.fn().mockResolvedValue(
       ok({
@@ -380,6 +393,9 @@ function installMockBridge(): GitAnvilApi & {
     emitProgress: (event: RemoteProgressEventDto) => {
       progressListener?.(event);
     },
+    emitSettingsChanged: (settings: WorkspaceSettingsDto) => {
+      settingsListener?.(settings);
+    },
   });
 }
 
@@ -476,6 +492,7 @@ describe('App Workbench', () => {
       ok({
         appVersion: '0.1.0',
         theme: 'dark',
+        uiFontSize: 13,
         activeRepoPath: 'demo://gitanvil',
         openTabs: [{ path: 'demo://gitanvil', name: 'GitAnvil Demo', isDemo: true }],
         recentRepositories: [],
@@ -625,6 +642,7 @@ describe('App Workbench', () => {
       ok({
         appVersion: '0.2.0',
         theme: 'dark',
+        uiFontSize: 13,
         activeRepoPath: 'demo://gitanvil',
         openTabs: [{ path: 'demo://gitanvil', name: 'GitAnvil Demo', isDemo: true }],
         recentRepositories: [],
@@ -671,6 +689,7 @@ describe('App Workbench', () => {
       ok({
         appVersion: '0.2.0',
         theme: 'dark',
+        uiFontSize: 13,
         activeRepoPath: 'demo://gitanvil',
         openTabs: [{ path: 'demo://gitanvil', name: 'GitAnvil Demo', isDemo: true }],
         recentRepositories: [],
@@ -1014,6 +1033,7 @@ describe('App Workbench', () => {
       ok({
         appVersion: '0.3.0',
         theme: 'dark',
+        uiFontSize: 13,
         activeRepoPath: 'demo://gitanvil',
         openTabs: [{ path: 'demo://gitanvil', name: 'GitAnvil Demo', isDemo: true }],
         recentRepositories: [],
@@ -1134,5 +1154,74 @@ describe('App Workbench', () => {
     });
 
     expect(screen.queryByText('stale commit should not appear')).not.toBeInTheDocument();
+  });
+
+  it('opens Settings window from TopToolbar and Ctrl+, scales UI font via Ctrl+wheel and Ctrl+0, and shrinks BranchesPane to 50px', async () => {
+    const user = userEvent.setup();
+    const api = installMockBridge();
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Settings' })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(api.openSettingsWindow).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(window, { key: ',', code: 'Comma', ctrlKey: true });
+    expect(api.openSettingsWindow).toHaveBeenCalledTimes(2);
+
+    // Wheel without Ctrl does not alter font size
+    const plainWheel = new WheelEvent('wheel', { deltaY: -100, ctrlKey: false, cancelable: true });
+    act(() => {
+      window.dispatchEvent(plainWheel);
+    });
+    expect(plainWheel.defaultPrevented).toBe(false);
+    expect(api.setUiFontSize).not.toHaveBeenCalled();
+
+    // Ctrl + wheel up increases font size 13 -> 14
+    const ctrlWheelUp = new WheelEvent('wheel', { deltaY: -100, ctrlKey: true, cancelable: true });
+    await act(async () => {
+      window.dispatchEvent(ctrlWheelUp);
+    });
+    expect(ctrlWheelUp.defaultPrevented).toBe(true);
+    expect(api.setUiFontSize).toHaveBeenLastCalledWith({ uiFontSize: 14 });
+    expect(document.documentElement.style.getPropertyValue('--ui-font-size')).toBe('14px');
+
+    // Ctrl + wheel down decreases font size 14 -> 13
+    const ctrlWheelDown = new WheelEvent('wheel', { deltaY: 100, ctrlKey: true, cancelable: true });
+    await act(async () => {
+      window.dispatchEvent(ctrlWheelDown);
+    });
+    expect(ctrlWheelDown.defaultPrevented).toBe(true);
+    expect(api.setUiFontSize).toHaveBeenLastCalledWith({ uiFontSize: 13 });
+    expect(document.documentElement.style.getPropertyValue('--ui-font-size')).toBe('13px');
+
+    // External settings change from Settings window updates theme and font size live
+    act(() => {
+      api.emitSettingsChanged({ theme: 'light', uiFontSize: 18 });
+    });
+    await waitFor(() => {
+      expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+      expect(document.documentElement.style.getPropertyValue('--ui-font-size')).toBe('18px');
+      expect(useWorkspaceStore.getState().uiFontSize).toBe(18);
+    });
+
+    // Ctrl+0 resets font size back to 13px
+    await act(async () => {
+      fireEvent.keyDown(window, { key: '0', code: 'Digit0', ctrlKey: true });
+    });
+    expect(api.setUiFontSize).toHaveBeenLastCalledWith({ uiFontSize: 13 });
+    expect(document.documentElement.style.getPropertyValue('--ui-font-size')).toBe('13px');
+
+    // Branches sidebar can be shrunk down to 50px (below legacy 170px limit)
+    const branchesAside = screen.getByLabelText('Branches Tree');
+    const branchesHandle = screen.getByRole('separator', { name: 'Resize branches sidebar' });
+    branchesHandle.focus();
+    for (let i = 0; i < 15; i++) {
+      fireEvent.keyDown(branchesHandle, { key: 'ArrowLeft' });
+    }
+    expect(branchesAside.style.width).toBe('50px');
   });
 });

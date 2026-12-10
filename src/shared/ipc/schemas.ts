@@ -3,6 +3,28 @@ import { z } from 'zod';
 export const ThemeModeSchema = z.enum(['dark', 'light']);
 export type ThemeMode = z.infer<typeof ThemeModeSchema>;
 
+export const MIN_UI_FONT_SIZE = 9;
+export const MAX_UI_FONT_SIZE = 24;
+export const DEFAULT_UI_FONT_SIZE = 13;
+
+export const UiFontSizeSchema = z.number().int().min(MIN_UI_FONT_SIZE).max(MAX_UI_FONT_SIZE);
+
+export function clampUiFontSize(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_UI_FONT_SIZE;
+  return Math.max(MIN_UI_FONT_SIZE, Math.min(MAX_UI_FONT_SIZE, Math.round(value)));
+}
+
+export const WorkspaceSettingsSchema = z.object({
+  theme: ThemeModeSchema,
+  uiFontSize: UiFontSizeSchema,
+});
+export type WorkspaceSettingsDto = z.infer<typeof WorkspaceSettingsSchema>;
+
+export const SetUiFontSizeRequestSchema = z.object({
+  uiFontSize: UiFontSizeSchema,
+});
+export type SetUiFontSizeRequestDto = z.infer<typeof SetUiFontSizeRequestSchema>;
+
 export const ChangeStatusSchema = z.enum([
   'modified',
   'added',
@@ -219,6 +241,7 @@ export type RecentRepositoryDto = z.infer<typeof RecentRepositorySchema>;
 export const InitialWorkspaceStateSchema = z.object({
   appVersion: z.string(),
   theme: ThemeModeSchema,
+  uiFontSize: UiFontSizeSchema,
   activeRepoPath: z.string(),
   openTabs: z.array(WorkspaceTabSchema),
   recentRepositories: z.array(RecentRepositorySchema),

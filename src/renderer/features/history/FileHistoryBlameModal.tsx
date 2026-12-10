@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FileCode2, GitCommitHorizontal, History, X } from 'lucide-react';
 import type {
   FileBlameResultDto,
@@ -7,7 +7,9 @@ import type {
   FileHistoryResultDto,
 } from '@shared/ipc/schemas';
 import { FilePathLabel } from '../../components/FilePathLabel';
+import { SplitHandle } from '../../components/SplitHandle';
 import { StatusBadge } from '../../components/StatusBadge';
+import { MIN_PANE_SIZE_PX, clampPaneSize } from '../../components/paneSizing';
 import type { DiffViewMode } from '../../state/useWorkspaceStore';
 import { DiffViewer } from '../diff/DiffViewer';
 
@@ -58,6 +60,9 @@ export function FileHistoryBlameModal({
   onJumpToCommit,
   onClose,
 }: FileHistoryBlameModalProps) {
+  const [revisionsWidth, setRevisionsWidth] = useState(384);
+  const historySplitRef = useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -169,12 +174,15 @@ export function FileHistoryBlameModal({
               Loading {activeTab === 'history' ? 'file history' : 'git blame annotations'}...
             </div>
           ) : activeTab === 'history' ? (
-            <div className="flex min-h-0 flex-1 overflow-hidden">
+            <div ref={historySplitRef} className="flex min-h-0 flex-1 overflow-hidden">
               {/* Revisions list */}
               <aside
                 aria-label="File revisions"
-                className="w-96 shrink-0 overflow-y-auto border-r p-2"
+                className="shrink-0 overflow-x-hidden overflow-y-auto border-r p-2"
                 style={{
+                  width: revisionsWidth,
+                  minWidth: MIN_PANE_SIZE_PX,
+                  maxWidth: 'calc(100% - 54px)',
                   borderColor: 'var(--border-subtle)',
                   backgroundColor: 'var(--bg-surface)',
                 }}
@@ -256,8 +264,18 @@ export function FileHistoryBlameModal({
                 )}
               </aside>
 
+              <SplitHandle
+                orientation="vertical"
+                label="Resize file revisions panel"
+                onDragDelta={(dx) =>
+                  setRevisionsWidth((w) =>
+                    clampPaneSize(w + dx, historySplitRef.current?.clientWidth ?? 0),
+                  )
+                }
+              />
+
               {/* Revision Diff */}
-              <section className="min-w-0 flex-1 overflow-hidden">
+              <section className="min-w-[50px] flex-1 overflow-hidden">
                 <DiffViewer
                   diff={historyDiff}
                   mode={historyDiffMode}

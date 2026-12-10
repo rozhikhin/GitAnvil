@@ -13,6 +13,7 @@ import { err, isErr, isOk, ok } from '@shared/kernel/result';
 function createTabTestDeps(initial?: Partial<PersistedWorkspaceState>) {
   let state: PersistedWorkspaceState = {
     theme: 'dark',
+    uiFontSize: 13,
     activeRepoPath: DEMO_REPO_PATH,
     openTabs: [{ path: DEMO_REPO_PATH, name: DEMO_REPO_NAME, isDemo: true }],
     recentRepositories: [],
@@ -101,6 +102,7 @@ function createTabTestDeps(initial?: Partial<PersistedWorkspaceState>) {
       return state;
     }),
     setTheme: vi.fn(),
+    setUiFontSize: vi.fn(async (s) => s),
     getChangelistState: vi.fn().mockResolvedValue(null),
     saveChangelistState: vi.fn().mockResolvedValue(undefined),
   };

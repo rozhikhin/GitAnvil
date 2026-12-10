@@ -453,4 +453,32 @@ describe('Main Composition Root (createAppContainer)', () => {
     expect(page2.value.rows[0]?.hasIncomingEdge).toBe(true);
     expect(page2.value.nextSkip).toBe(4);
   });
+
+  it('returns settings from getInitialState/getSettings and persists uiFontSize across container restarts', async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'gitanvil-container-settings-'));
+    cleanups.push(() => rm(tempDir, { recursive: true, force: true }));
+    const workspaceFile = join(tempDir, 'workspace.json');
+
+    const container1 = createAppContainer(workspaceFile, '0.4.0');
+    const initRes = await container1.getInitialState();
+    expect(isOk(initRes)).toBe(true);
+    if (!isOk(initRes)) return;
+    expect(initRes.value.uiFontSize).toBe(13);
+
+    const settings1 = await container1.getSettings();
+    expect(isOk(settings1)).toBe(true);
+    if (isOk(settings1)) {
+      expect(settings1.value).toEqual({ theme: 'dark', uiFontSize: 13 });
+    }
+
+    const updatedFont = await container1.setUiFontSize(17);
+    expect(isOk(updatedFont) && updatedFont.value).toBe(17);
+
+    const container2 = createAppContainer(workspaceFile, '0.4.0');
+    const settings2 = await container2.getSettings();
+    expect(isOk(settings2)).toBe(true);
+    if (isOk(settings2)) {
+      expect(settings2.value).toEqual({ theme: 'dark', uiFontSize: 17 });
+    }
+  });
 });

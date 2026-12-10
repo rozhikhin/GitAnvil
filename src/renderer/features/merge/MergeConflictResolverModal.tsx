@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -15,6 +15,8 @@ import type {
   FileChangeDto,
 } from '@shared/ipc/schemas';
 import { FilePathLabel } from '../../components/FilePathLabel';
+import { SplitHandle } from '../../components/SplitHandle';
+import { MIN_PANE_SIZE_PX } from '../../components/paneSizing';
 import {
   buildResolvedTextFromChoices,
   hasClientConflictMarkers,
@@ -55,6 +57,8 @@ export function MergeConflictResolverModal({
   const [isManualEdited, setIsManualEdited] = useState(false);
   const [showBase, setShowBase] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [colPcts, setColPcts] = useState<[number, number, number]>([33.33, 33.34, 33.33]);
+  const columnsRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setBlockChoices({});
@@ -387,180 +391,224 @@ export function MergeConflictResolverModal({
                 </div>
               )}
 
-              {/* 3-Column Header Row */}
-              <div
-                className="grid shrink-0 grid-cols-3 border-b text-[11px] font-semibold"
-                style={{
-                  borderColor: 'var(--border-subtle)',
-                  backgroundColor: 'var(--bg-elevated)',
-                }}
-              >
+              {/* Resizable 3-Column Conflict Resolver (50px min per column) */}
+              <div ref={columnsRef} className="flex min-h-0 flex-1 overflow-hidden">
+                {/* Left Column: Yours */}
                 <div
-                  className="border-r px-3 py-1.5"
-                  style={{ borderColor: 'var(--border-subtle)' }}
+                  className="flex min-w-[50px] shrink-0 flex-col overflow-hidden"
+                  style={{ width: `calc(${colPcts[0]}% - 3px)` }}
                 >
-                  Yours — {details.oursLabel}
-                </div>
-                <div
-                  className="flex items-center justify-between border-r px-3 py-1.5"
-                  style={{ borderColor: 'var(--border-subtle)' }}
-                >
-                  <span>Result {isManualEdited ? '(Edited)' : ''}</span>
-                  <span
-                    className="text-[10px] font-normal"
+                  <div
+                    className="shrink-0 truncate border-b px-3 py-1.5 text-[11px] font-semibold"
                     style={{
-                      color:
-                        resultHasMarkers || unresolvedBlocksCount > 0
-                          ? 'var(--status-conflicted)'
-                          : 'var(--status-added)',
+                      borderColor: 'var(--border-subtle)',
+                      backgroundColor: 'var(--bg-elevated)',
                     }}
                   >
-                    {resultHasMarkers
-                      ? `${unresolvedBlocksCount} unresolved`
-                      : 'Ready to mark resolved'}
-                  </span>
-                </div>
-                <div className="px-3 py-1.5">Theirs — {details.theirsLabel}</div>
-              </div>
-
-              {/* 3-Column Body */}
-              <div className="grid min-h-0 flex-1 grid-cols-3 overflow-hidden">
-                {/* Left: Yours */}
-                <div
-                  aria-label="Yours pane"
-                  className="overflow-auto border-r p-2 font-mono-code text-xs"
-                  style={{ borderColor: 'var(--border-subtle)' }}
-                >
-                  {details.segments.map((seg, idx) =>
-                    seg.kind === 'common' ? (
-                      <pre
-                        key={`ours-common-${idx}`}
-                        className="whitespace-pre py-0.5 text-[11px]"
-                        style={{ color: 'var(--text-secondary)' }}
-                      >
-                        {seg.lines.join('\n')}
-                      </pre>
-                    ) : (
-                      <div
-                        key={`ours-conflict-${seg.id}`}
-                        className="my-1.5 rounded border p-1.5"
-                        style={{
-                          backgroundColor: 'var(--conflict-ours-bg)',
-                          borderColor:
-                            blockChoices[seg.id] === 'ours'
-                              ? 'var(--accent)'
-                              : 'var(--conflict-marker-border)',
-                        }}
-                      >
-                        <div className="mb-1 flex items-center justify-between gap-1 font-sans text-[10px]">
-                          <span className="font-semibold">Block #{seg.id + 1} (Yours)</span>
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => applyChoice(seg.id, 'ours')}
-                              className="rounded px-1.5 py-0.5 font-medium"
-                              style={{
-                                backgroundColor: 'var(--accent)',
-                                color: 'var(--accent-text)',
-                              }}
-                            >
-                              Accept Yours
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => applyChoice(seg.id, 'both-ours-first')}
-                              className="rounded border px-1.5 py-0.5 hover:bg-[var(--bg-hover)]"
-                              style={{ borderColor: 'var(--border-subtle)' }}
-                            >
-                              Accept Both
-                            </button>
+                    Yours — {details.oursLabel}
+                  </div>
+                  <div
+                    aria-label="Yours pane"
+                    className="min-h-0 flex-1 overflow-auto p-2 font-mono-code text-xs"
+                  >
+                    {details.segments.map((seg, idx) =>
+                      seg.kind === 'common' ? (
+                        <pre
+                          key={`ours-common-${idx}`}
+                          className="whitespace-pre py-0.5 text-[11px]"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          {seg.lines.join('\n')}
+                        </pre>
+                      ) : (
+                        <div
+                          key={`ours-conflict-${seg.id}`}
+                          className="my-1.5 rounded border p-1.5"
+                          style={{
+                            backgroundColor: 'var(--conflict-ours-bg)',
+                            borderColor:
+                              blockChoices[seg.id] === 'ours'
+                                ? 'var(--accent)'
+                                : 'var(--conflict-marker-border)',
+                          }}
+                        >
+                          <div className="mb-1 flex items-center justify-between gap-1 font-sans text-[10px]">
+                            <span className="font-semibold">Block #{seg.id + 1} (Yours)</span>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => applyChoice(seg.id, 'ours')}
+                                className="rounded px-1.5 py-0.5 font-medium"
+                                style={{
+                                  backgroundColor: 'var(--accent)',
+                                  color: 'var(--accent-text)',
+                                }}
+                              >
+                                Accept Yours
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => applyChoice(seg.id, 'both-ours-first')}
+                                className="rounded border px-1.5 py-0.5 hover:bg-[var(--bg-hover)]"
+                                style={{ borderColor: 'var(--border-subtle)' }}
+                              >
+                                Accept Both
+                              </button>
+                            </div>
                           </div>
+                          <pre className="whitespace-pre text-[11px]">{seg.oursLines.join('\n')}</pre>
                         </div>
-                        <pre className="whitespace-pre text-[11px]">{seg.oursLines.join('\n')}</pre>
-                      </div>
-                    ),
-                  )}
+                      ),
+                    )}
+                  </div>
                 </div>
 
-                {/* Center: Result */}
+                <SplitHandle
+                  orientation="vertical"
+                  label="Resize Yours and Result panes"
+                  onDragDelta={(dx) => {
+                    const totalW = columnsRef.current?.clientWidth || 1000;
+                    const deltaPct = (dx / totalW) * 100;
+                    const minPct = Math.min(30, (MIN_PANE_SIZE_PX / totalW) * 100);
+                    setColPcts(([y, r, t]) => {
+                      const pairSum = y + r;
+                      const nextY = Math.max(minPct, Math.min(pairSum - minPct, y + deltaPct));
+                      return [nextY, pairSum - nextY, t];
+                    });
+                  }}
+                />
+
+                {/* Center Column: Result */}
                 <div
-                  aria-label="Result pane"
-                  className="flex min-h-0 flex-col border-r p-2"
-                  style={{ borderColor: 'var(--border-subtle)' }}
+                  className="flex min-w-[50px] shrink-0 flex-col overflow-hidden"
+                  style={{ width: `calc(${colPcts[1]}% - 2px)` }}
                 >
-                  {resultHasMarkers && (
-                    <div
-                      className="mb-1.5 flex items-center gap-1.5 rounded border px-2 py-1 text-[11px]"
+                  <div
+                    className="flex shrink-0 items-center justify-between gap-1 truncate border-b px-3 py-1.5 text-[11px] font-semibold"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      backgroundColor: 'var(--bg-elevated)',
+                    }}
+                  >
+                    <span>Result {isManualEdited ? '(Edited)' : ''}</span>
+                    <span
+                      className="text-[10px] font-normal"
                       style={{
-                        backgroundColor: 'var(--diff-del-bg)',
-                        borderColor: 'var(--status-conflicted)',
-                        color: 'var(--diff-del-text)',
+                        color:
+                          resultHasMarkers || unresolvedBlocksCount > 0
+                            ? 'var(--status-conflicted)'
+                            : 'var(--status-added)',
                       }}
                     >
-                      <AlertTriangle size={12} />
-                      <span>Unresolved conflict markers remain in Result.</span>
-                    </div>
-                  )}
-                  <textarea
-                    aria-label="Resolved file content"
-                    value={manualText}
-                    onChange={(e) => {
-                      setIsManualEdited(true);
-                      setManualText(e.target.value);
-                    }}
-                    spellCheck={false}
-                    className="min-h-0 flex-1 w-full resize-none rounded border p-2 font-mono-code text-xs outline-none focus:border-[var(--accent)]"
-                    style={{
-                      backgroundColor: 'var(--bg-input)',
-                      borderColor: 'var(--border-subtle)',
-                      color: 'var(--text-strong)',
-                    }}
-                  />
-                </div>
-
-                {/* Right: Theirs */}
-                <div aria-label="Theirs pane" className="overflow-auto p-2 font-mono-code text-xs">
-                  {details.segments.map((seg, idx) =>
-                    seg.kind === 'common' ? (
-                      <pre
-                        key={`theirs-common-${idx}`}
-                        className="whitespace-pre py-0.5 text-[11px]"
-                        style={{ color: 'var(--text-secondary)' }}
-                      >
-                        {seg.lines.join('\n')}
-                      </pre>
-                    ) : (
+                      {resultHasMarkers
+                        ? `${unresolvedBlocksCount} unresolved`
+                        : 'Ready to mark resolved'}
+                    </span>
+                  </div>
+                  <div aria-label="Result pane" className="flex min-h-0 flex-1 flex-col p-2">
+                    {resultHasMarkers && (
                       <div
-                        key={`theirs-conflict-${seg.id}`}
-                        className="my-1.5 rounded border p-1.5"
+                        className="mb-1.5 flex items-center gap-1.5 rounded border px-2 py-1 text-[11px]"
                         style={{
-                          backgroundColor: 'var(--conflict-theirs-bg)',
-                          borderColor:
-                            blockChoices[seg.id] === 'theirs'
-                              ? 'var(--status-added)'
-                              : 'var(--conflict-marker-border)',
+                          backgroundColor: 'var(--diff-del-bg)',
+                          borderColor: 'var(--status-conflicted)',
+                          color: 'var(--diff-del-text)',
                         }}
                       >
-                        <div className="mb-1 flex items-center justify-between gap-1 font-sans text-[10px]">
-                          <span className="font-semibold">Block #{seg.id + 1} (Theirs)</span>
-                          <button
-                            type="button"
-                            onClick={() => applyChoice(seg.id, 'theirs')}
-                            className="rounded px-1.5 py-0.5 font-medium"
-                            style={{
-                              backgroundColor: 'var(--status-added)',
-                              color: '#ffffff',
-                            }}
-                          >
-                            Accept Theirs
-                          </button>
-                        </div>
-                        <pre className="whitespace-pre text-[11px]">
-                          {seg.theirsLines.join('\n')}
-                        </pre>
+                        <AlertTriangle size={12} />
+                        <span>Unresolved conflict markers remain in Result.</span>
                       </div>
-                    ),
-                  )}
+                    )}
+                    <textarea
+                      aria-label="Resolved file content"
+                      value={manualText}
+                      onChange={(e) => {
+                        setIsManualEdited(true);
+                        setManualText(e.target.value);
+                      }}
+                      spellCheck={false}
+                      className="min-h-0 flex-1 w-full resize-none rounded border p-2 font-mono-code text-xs outline-none focus:border-[var(--accent)]"
+                      style={{
+                        backgroundColor: 'var(--bg-input)',
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--text-strong)',
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <SplitHandle
+                  orientation="vertical"
+                  label="Resize Result and Theirs panes"
+                  onDragDelta={(dx) => {
+                    const totalW = columnsRef.current?.clientWidth || 1000;
+                    const deltaPct = (dx / totalW) * 100;
+                    const minPct = Math.min(30, (MIN_PANE_SIZE_PX / totalW) * 100);
+                    setColPcts(([y, r, t]) => {
+                      const pairSum = r + t;
+                      const nextR = Math.max(minPct, Math.min(pairSum - minPct, r + deltaPct));
+                      return [y, nextR, pairSum - nextR];
+                    });
+                  }}
+                />
+
+                {/* Right Column: Theirs */}
+                <div className="flex min-w-[50px] flex-1 flex-col overflow-hidden">
+                  <div
+                    className="shrink-0 truncate border-b px-3 py-1.5 text-[11px] font-semibold"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      backgroundColor: 'var(--bg-elevated)',
+                    }}
+                  >
+                    Theirs — {details.theirsLabel}
+                  </div>
+                  <div
+                    aria-label="Theirs pane"
+                    className="min-h-0 flex-1 overflow-auto p-2 font-mono-code text-xs"
+                  >
+                    {details.segments.map((seg, idx) =>
+                      seg.kind === 'common' ? (
+                        <pre
+                          key={`theirs-common-${idx}`}
+                          className="whitespace-pre py-0.5 text-[11px]"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          {seg.lines.join('\n')}
+                        </pre>
+                      ) : (
+                        <div
+                          key={`theirs-conflict-${seg.id}`}
+                          className="my-1.5 rounded border p-1.5"
+                          style={{
+                            backgroundColor: 'var(--conflict-theirs-bg)',
+                            borderColor:
+                              blockChoices[seg.id] === 'theirs'
+                                ? 'var(--status-added)'
+                                : 'var(--conflict-marker-border)',
+                          }}
+                        >
+                          <div className="mb-1 flex items-center justify-between gap-1 font-sans text-[10px]">
+                            <span className="font-semibold">Block #{seg.id + 1} (Theirs)</span>
+                            <button
+                              type="button"
+                              onClick={() => applyChoice(seg.id, 'theirs')}
+                              className="rounded px-1.5 py-0.5 font-medium"
+                              style={{
+                                backgroundColor: 'var(--status-added)',
+                                color: '#ffffff',
+                              }}
+                            >
+                              Accept Theirs
+                            </button>
+                          </div>
+                          <pre className="whitespace-pre text-[11px]">
+                            {seg.theirsLines.join('\n')}
+                          </pre>
+                        </div>
+                      ),
+                    )}
+                  </div>
                 </div>
               </div>
             </div>

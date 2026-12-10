@@ -255,4 +255,41 @@ describe('GitLogView', () => {
     );
     expect(screen.getByText('Loading more commits...')).toBeInTheDocument();
   });
+
+  it('allows resizing details panel down to 50px width and 10% height, and scales row height with uiFontSize', () => {
+    render(
+      <GitLogView
+        rows={rows}
+        maxGraphLanes={1}
+        filter={{}}
+        selectedCommitHash="aaaa1111bbbb2222"
+        commitDetails={details}
+        selectedDiffFile={null}
+        activeDiff={null}
+        diffViewMode="unified"
+        uiFontSize={19}
+        onFilterChange={vi.fn()}
+        onSelectCommit={vi.fn()}
+        onSelectCommitFile={vi.fn()}
+        onDiffModeChange={vi.fn()}
+      />,
+    );
+
+    const firstRow = screen.getAllByRole('row')[0]!;
+    expect(Number.parseInt(firstRow.style.height, 10)).toBeGreaterThan(28);
+
+    const detailsHandle = screen.getByRole('separator', { name: 'Resize commit details panel' });
+    const detailsAside = detailsHandle.nextElementSibling as HTMLElement;
+    for (let i = 0; i < 25; i++) {
+      fireEvent.keyDown(detailsHandle, { key: 'ArrowRight' });
+    }
+    expect(detailsAside.style.width).toBe('50px');
+
+    const verticalSplit = screen.getByRole('separator', { name: 'Resize commit details and diff' });
+    const detailsTopPane = verticalSplit.previousElementSibling as HTMLElement;
+    for (let i = 0; i < 20; i++) {
+      fireEvent.keyDown(verticalSplit, { key: 'ArrowUp' });
+    }
+    expect(detailsTopPane.style.height).toBe('10%');
+  });
 });

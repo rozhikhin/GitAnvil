@@ -244,4 +244,27 @@ describe('CommandPalette', () => {
     await user.click(screen.getByRole('button', { name: /Tabs: Close Active Repository Tab/i }));
     expect(onCloseActiveTab).toHaveBeenCalledTimes(1);
   });
+
+  it('exposes Preferences: Open Settings command', async () => {
+    const user = userEvent.setup();
+    const onOpenSettings = vi.fn();
+
+    render(
+      <CommandPalette
+        isOpen={true}
+        theme="dark"
+        onClose={vi.fn()}
+        onSwitchTool={vi.fn()}
+        onToggleBranches={vi.fn()}
+        onToggleTheme={vi.fn()}
+        onOpenLocalRepo={vi.fn()}
+        onSwitchToDemo={vi.fn()}
+        onRefresh={vi.fn()}
+        onOpenSettings={onOpenSettings}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Preferences: Open Settings/i }));
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+  });
 });

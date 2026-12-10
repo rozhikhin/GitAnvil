@@ -100,6 +100,35 @@ describe('JsonWorkspaceStore', () => {
     expect(reloaded.changelistsByRepo['/repos/Legacy']?.changelists[0]?.filePaths).toEqual([
       'x.ts',
     ]);
+    expect(reloaded.uiFontSize).toBe(13);
+  });
+
+  it('persists and clamps uiFontSize across instances and sanitizes legacy/out-of-range JSON values', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'gitanvil-store-font-'));
+    tempDirs.push(dir);
+    const filePath = join(dir, 'workspace.json');
+
+    const store1 = new JsonWorkspaceStore(filePath);
+    expect((await store1.loadState()).uiFontSize).toBe(13);
+
+    expect(await store1.setUiFontSize(18)).toBe(18);
+    expect(await store1.setUiFontSize(4)).toBe(9);
+    expect(await store1.setUiFontSize(40)).toBe(24);
+    expect(await store1.setUiFontSize(16)).toBe(16);
+
+    const store2 = new JsonWorkspaceStore(filePath);
+    expect((await store2.loadState()).uiFontSize).toBe(16);
+
+    await writeFile(
+      filePath,
+      JSON.stringify({
+        theme: 'light',
+        uiFontSize: 99,
+        activeRepoPath: 'demo://gitanvil',
+      }),
+      'utf8',
+    );
+    expect((await store2.loadState()).uiFontSize).toBe(24);
   });
 });
 

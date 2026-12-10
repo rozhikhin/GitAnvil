@@ -52,11 +52,13 @@ import type {
   ResolveConflictRequestDto,
   SetActiveChangelistRequestDto,
   SetThemeRequestDto,
+  SetUiFontSizeRequestDto,
   SkipOperationRequestDto,
   SubmoduleInfoDto,
   TabMutationResultDto,
   ThemeMode,
   UpdateSubmoduleRequestDto,
+  WorkspaceSettingsDto,
   WorkspaceSnapshotDto,
   WorktreeInfoDto,
 } from './schemas';
@@ -69,6 +71,10 @@ export interface GitAnvilApi {
   selectDirectory(): Promise<Result<string | null, AppError>>;
   switchToDemo(): Promise<Result<WorkspaceSnapshotDto, AppError>>;
   setTheme(req: SetThemeRequestDto): Promise<Result<ThemeMode, AppError>>;
+  getSettings(): Promise<Result<WorkspaceSettingsDto, AppError>>;
+  setUiFontSize(req: SetUiFontSizeRequestDto): Promise<Result<number, AppError>>;
+  openSettingsWindow(): Promise<Result<void, AppError>>;
+  onSettingsChanged(listener: (settings: WorkspaceSettingsDto) => void): () => void;
   getSnapshot(req: GetSnapshotRequestDto): Promise<Result<WorkspaceSnapshotDto, AppError>>;
   getCommitLogPage(
     req: GetCommitLogPageRequestDto,

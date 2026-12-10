@@ -10,6 +10,7 @@ import {
   Hammer,
   Moon,
   RefreshCw,
+  Settings,
   Sparkles,
   Sun,
 } from 'lucide-react';
@@ -28,6 +29,7 @@ interface TopToolbarProps {
   onPull?: () => void;
   onPush?: () => void;
   onToggleTheme: () => void;
+  onOpenSettings?: () => void;
   onOpenCommandPalette: () => void;
 }
 
@@ -44,6 +46,7 @@ export function TopToolbar({
   onPull,
   onPush,
   onToggleTheme,
+  onOpenSettings,
   onOpenCommandPalette,
 }: TopToolbarProps) {
   const hasSelectedRepoInRecents = Boolean(
@@ -263,6 +266,19 @@ export function TopToolbar({
           {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
           <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
         </button>
+
+        {onOpenSettings && (
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            title="Settings (Ctrl+,)"
+            aria-label="Settings"
+            className="flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-[var(--bg-hover)]"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            <Settings size={14} />
+          </button>
+        )}
 
         <button
           type="button"

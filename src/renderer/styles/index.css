@@ -1,6 +1,11 @@
 @import 'tailwindcss';
 @import './tokens.css';
 
+:root {
+  --ui-font-size: 13px;
+  --ui-font-scale: 1;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -22,8 +27,21 @@ body,
     'Segoe UI',
     Roboto,
     sans-serif;
-  font-size: 13px;
+  font-size: var(--ui-font-size, 13px);
   -webkit-font-smoothing: antialiased;
+}
+
+/* Scale fixed pixel font utilities proportionally with global UI font size across all panels */
+.text-\[11px\] {
+  font-size: calc(11px * var(--ui-font-scale, 1));
+}
+
+.text-\[10px\] {
+  font-size: calc(10px * var(--ui-font-scale, 1));
+}
+
+.text-\[9px\] {
+  font-size: calc(9px * var(--ui-font-scale, 1));
 }
 
 .font-mono-code {

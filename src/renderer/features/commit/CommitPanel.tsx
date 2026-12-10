@@ -13,6 +13,7 @@ import type { ChangelistDto, FileDiffDto } from '@shared/ipc/schemas';
 import { FilePathLabel } from '../../components/FilePathLabel';
 import { SplitHandle } from '../../components/SplitHandle';
 import { StatusBadge } from '../../components/StatusBadge';
+import { MIN_PANE_SIZE_PX, clampPaneSize } from '../../components/paneSizing';
 import type { DiffViewMode } from '../../state/useWorkspaceStore';
 import { DiffViewer } from '../diff/DiffViewer';
 
@@ -83,6 +84,7 @@ export function CommitPanel({
   const [newListName, setNewListName] = useState('');
   const [localValidationError, setLocalValidationError] = useState<string | null>(null);
   const [sidebarWidth, setSidebarWidth] = useState(384);
+  const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setCheckedPaths((prev) => {
@@ -191,13 +193,15 @@ export function CommitPanel({
   const canCommit = !loading && (amend || checkedPaths.size > 0);
 
   return (
-    <div className="flex h-full flex-1 overflow-hidden">
+    <div ref={containerRef} className="flex h-full flex-1 overflow-hidden">
       {/* Left: Commit & Changelists Tool Window */}
       <aside
         aria-label="Commit Panel"
-        className="flex shrink-0 flex-col"
+        className="flex shrink-0 flex-col overflow-hidden"
         style={{
           width: `${sidebarWidth}px`,
+          minWidth: MIN_PANE_SIZE_PX,
+          maxWidth: 'calc(100% - 54px)',
           backgroundColor: 'var(--bg-surface)',
         }}
       >
@@ -545,11 +549,13 @@ export function CommitPanel({
       <SplitHandle
         orientation="vertical"
         label="Resize commit panel"
-        onDragDelta={(dx) => setSidebarWidth((w) => Math.max(280, Math.min(620, w + dx)))}
+        onDragDelta={(dx) =>
+          setSidebarWidth((w) => clampPaneSize(w + dx, containerRef.current?.clientWidth ?? 0))
+        }
       />
 
       {/* Right: Diff Viewer */}
-      <section className="min-w-0 flex-1 overflow-hidden">
+      <section className="min-w-[50px] flex-1 overflow-hidden">
         <DiffViewer
           diff={activeDiff}
           mode={diffViewMode}

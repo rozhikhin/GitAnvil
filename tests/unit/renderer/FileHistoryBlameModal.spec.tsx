@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { FileHistoryBlameModal } from '@renderer/features/history/FileHistoryBlameModal';
@@ -173,5 +173,35 @@ describe('FileHistoryBlameModal', () => {
 
     await user.click(screen.getByRole('button', { name: 'Jump to commit aaaa111 (line 1)' }));
     expect(onJumpToCommit).toHaveBeenCalledWith('aaaa111122223333');
+  });
+
+  it('allows resizing file revisions sidebar down to 50px', () => {
+    render(
+      <FileHistoryBlameModal
+        isOpen={true}
+        loading={false}
+        activeTab="history"
+        filePath="src/new-name.ts"
+        commitHash={null}
+        history={historyData}
+        selectedHistoryHash="bbbb222233334444"
+        historyDiff={sampleDiff}
+        historyDiffMode="unified"
+        blame={blameData}
+        onSelectTab={vi.fn()}
+        onSelectHistoryRevision={vi.fn()}
+        onHistoryDiffModeChange={vi.fn()}
+        onBlameRevision={vi.fn()}
+        onJumpToCommit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const revisionsAside = screen.getByLabelText('File revisions');
+    const handle = screen.getByRole('separator', { name: 'Resize file revisions panel' });
+    for (let i = 0; i < 25; i++) {
+      fireEvent.keyDown(handle, { key: 'ArrowLeft' });
+    }
+    expect(revisionsAside.style.width).toBe('50px');
   });
 });
