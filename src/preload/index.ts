@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { GitAnvilApi } from '@shared/ipc/api';
 import { IPC_CHANNELS } from '@shared/ipc/channels';
-import type { RemoteProgressEventDto } from '@shared/ipc/schemas';
+import type { RemoteProgressEventDto, WorkspaceSettingsDto } from '@shared/ipc/schemas';
 
 const api: GitAnvilApi = {
   getInitialState: () => ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_GET_INITIAL_STATE),
@@ -11,6 +11,18 @@ const api: GitAnvilApi = {
   selectDirectory: () => ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_SELECT_DIRECTORY),
   switchToDemo: () => ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_SWITCH_TO_DEMO),
   setTheme: (req) => ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_SET_THEME, req),
+  getSettings: () => ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_GET_SETTINGS),
+  setUiFontSize: (req) => ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_SET_UI_FONT_SIZE, req),
+  openSettingsWindow: () => ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_OPEN_SETTINGS_WINDOW),
+  onSettingsChanged: (listener) => {
+    const wrapped = (_event: IpcRendererEvent, payload: WorkspaceSettingsDto) => {
+      listener(payload);
+    };
+    ipcRenderer.on(IPC_CHANNELS.WORKSPACE_SETTINGS_CHANGED, wrapped);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.WORKSPACE_SETTINGS_CHANGED, wrapped);
+    };
+  },
   getSnapshot: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_GET_SNAPSHOT, req),
   getCommitLogPage: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_GET_COMMIT_LOG_PAGE, req),
   getCommitDetails: (req) => ipcRenderer.invoke(IPC_CHANNELS.GIT_GET_COMMIT_DETAILS, req),

@@ -58,13 +58,17 @@ import {
   ResolveConflictRequestSchema,
   SetActiveChangelistRequestSchema,
   SetThemeRequestSchema,
+  SetUiFontSizeRequestSchema,
   SkipOperationRequestSchema,
   SubmoduleInfoSchema,
   TabMutationResultSchema,
+  UiFontSizeSchema,
   UpdateSubmoduleRequestSchema,
+  WorkspaceSettingsSchema,
   WorkspaceSnapshotSchema,
   WorkspaceTabSchema,
   WorktreeInfoSchema,
+  clampUiFontSize,
 } from '@shared/ipc/schemas';
 import { IPC_CHANNELS } from '@shared/ipc/channels';
 import {
@@ -770,6 +774,7 @@ describe('IPC Channels & Zod Schemas', () => {
       InitialWorkspaceStateSchema.safeParse({
         appVersion: '0.3.0',
         theme: 'dark',
+        uiFontSize: 13,
         activeRepoPath: 'demo://gitanvil',
         openTabs: [{ path: 'demo://gitanvil', name: 'GitAnvil Demo', isDemo: true }],
         recentRepositories: [],
@@ -781,6 +786,7 @@ describe('IPC Channels & Zod Schemas', () => {
       InitialWorkspaceStateSchema.safeParse({
         appVersion: '0.3.0',
         theme: 'dark',
+        uiFontSize: 13,
         activeRepoPath: 'demo://gitanvil',
         recentRepositories: [],
         snapshot: sampleSnapshot,
@@ -860,5 +866,27 @@ describe('IPC Channels & Zod Schemas', () => {
         dagCursor: cursor,
       }).success,
     ).toBe(true);
+  });
+
+  it('validates UI font size schemas and clampUiFontSize bounds (9..24)', () => {
+    expect(UiFontSizeSchema.safeParse(9).success).toBe(true);
+    expect(UiFontSizeSchema.safeParse(13).success).toBe(true);
+    expect(UiFontSizeSchema.safeParse(24).success).toBe(true);
+    expect(UiFontSizeSchema.safeParse(8).success).toBe(false);
+    expect(UiFontSizeSchema.safeParse(25).success).toBe(false);
+    expect(UiFontSizeSchema.safeParse(13.5).success).toBe(false);
+
+    expect(SetUiFontSizeRequestSchema.safeParse({ uiFontSize: 16 }).success).toBe(true);
+    expect(SetUiFontSizeRequestSchema.safeParse({ uiFontSize: 4 }).success).toBe(false);
+
+    expect(WorkspaceSettingsSchema.safeParse({ theme: 'dark', uiFontSize: 15 }).success).toBe(true);
+    expect(WorkspaceSettingsSchema.safeParse({ theme: 'dark', uiFontSize: 30 }).success).toBe(
+      false,
+    );
+
+    expect(clampUiFontSize(4)).toBe(9);
+    expect(clampUiFontSize(40)).toBe(24);
+    expect(clampUiFontSize(14.6)).toBe(15);
+    expect(clampUiFontSize(Number.NaN)).toBe(13);
   });
 });

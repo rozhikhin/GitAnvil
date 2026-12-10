@@ -1,9 +1,14 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ArchiveRestore, Layers, Play, Plus, Trash2, X } from 'lucide-react';
 import type { FileDiffDto, ShelfEntryDto } from '@shared/ipc/schemas';
 import { FilePathLabel } from '../../components/FilePathLabel';
 import { SplitHandle } from '../../components/SplitHandle';
 import { StatusBadge } from '../../components/StatusBadge';
+import {
+  MIN_PANE_SIZE_PX,
+  SPLIT_HANDLE_SIZE_PX,
+  clampPaneSize,
+} from '../../components/paneSizing';
 import type { DiffViewMode } from '../../state/useWorkspaceStore';
 import { DiffViewer } from '../diff/DiffViewer';
 
@@ -38,6 +43,8 @@ export function ShelfPanel({
   const [createOpen, setCreateOpen] = useState(false);
   const [shelfName, setShelfName] = useState('');
   const [includeUntracked, setIncludeUntracked] = useState(true);
+  const outerRef = useRef<HTMLDivElement | null>(null);
+  const detailContainerRef = useRef<HTMLDivElement | null>(null);
 
   const selected = entries.find((e) => e.id === selectedId) ?? entries[0] ?? null;
 
@@ -59,11 +66,13 @@ export function ShelfPanel({
   };
 
   return (
-    <div className="flex h-full flex-1 overflow-hidden">
+    <div ref={outerRef} className="flex h-full flex-1 overflow-hidden">
       <aside
-        className="shrink-0 overflow-y-auto border-r p-2"
+        className="shrink-0 overflow-x-hidden overflow-y-auto border-r p-2"
         style={{
           width: listWidth,
+          minWidth: MIN_PANE_SIZE_PX,
+          maxWidth: selected ? 'calc(100% - 108px)' : 'calc(100% - 54px)',
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',
         }}
@@ -181,23 +190,35 @@ export function ShelfPanel({
       <SplitHandle
         orientation="vertical"
         label="Resize shelf list"
-        onDragDelta={(delta) => setListWidth((w) => Math.max(200, Math.min(460, w + delta)))}
+        onDragDelta={(delta) =>
+          setListWidth((w) =>
+            clampPaneSize(
+              w + delta,
+              outerRef.current?.clientWidth ?? 0,
+              selected
+                ? MIN_PANE_SIZE_PX * 2 + SPLIT_HANDLE_SIZE_PX * 2
+                : MIN_PANE_SIZE_PX + SPLIT_HANDLE_SIZE_PX,
+            ),
+          )
+        }
       />
 
       {!selected ? (
         <section
-          className="flex flex-1 flex-col items-center justify-center gap-2 text-xs"
+          className="flex min-w-[50px] flex-1 flex-col items-center justify-center gap-2 text-xs"
           style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-muted)' }}
         >
           <Layers size={24} />
           <span>Select a shelved patch to inspect its files</span>
         </section>
       ) : (
-        <div className="flex min-w-0 flex-1 overflow-hidden">
+        <div ref={detailContainerRef} className="flex min-w-[50px] flex-1 overflow-hidden">
           <section
-            className="shrink-0 overflow-y-auto border-r p-4"
+            className="shrink-0 overflow-x-hidden overflow-y-auto border-r p-4"
             style={{
               width: filesPaneWidth,
+              minWidth: MIN_PANE_SIZE_PX,
+              maxWidth: 'calc(100% - 54px)',
               backgroundColor: 'var(--bg-canvas)',
               borderColor: 'var(--border-subtle)',
             }}
@@ -297,11 +318,13 @@ export function ShelfPanel({
             orientation="vertical"
             label="Resize shelf diff viewer"
             onDragDelta={(delta) =>
-              setFilesPaneWidth((w) => Math.max(220, Math.min(520, w + delta)))
+              setFilesPaneWidth((w) =>
+                clampPaneSize(w + delta, detailContainerRef.current?.clientWidth ?? 0),
+              )
             }
           />
 
-          <div className="flex min-w-0 flex-1 overflow-hidden">
+          <div className="flex min-w-[50px] flex-1 overflow-hidden">
             <DiffViewer
               diff={activeDiff ?? null}
               mode={diffViewMode}

@@ -23,6 +23,7 @@ afterEach(async () => {
 function createMemoryStore(): WorkspaceStorePort {
   const state: PersistedWorkspaceState = {
     theme: 'dark',
+    uiFontSize: 13,
     activeRepoPath: '',
     openTabs: [],
     recentRepositories: [],
@@ -33,6 +34,7 @@ function createMemoryStore(): WorkspaceStorePort {
     addRecentRepository: async () => state,
     saveTabs: async () => state,
     setTheme: async (t) => t,
+    setUiFontSize: async (s) => s,
     getChangelistState: async () => null,
     saveChangelistState: async () => {},
   };

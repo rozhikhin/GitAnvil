@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ShelfPanel } from '@renderer/features/shelf/ShelfPanel';
@@ -134,5 +134,23 @@ describe('ShelfPanel', () => {
 
     await user.click(screen.getByRole('button', { name: 'Drop shelf' }));
     expect(onDropShelf).toHaveBeenCalledWith('shelf-1');
+  });
+
+  it('allows shrinking both shelf list and shelf files panes down to 50px', () => {
+    render(<ShelfPanel entries={entries} />);
+
+    const listHandle = screen.getByRole('separator', { name: 'Resize shelf list' });
+    const listAside = listHandle.previousElementSibling as HTMLElement;
+    for (let i = 0; i < 20; i++) {
+      fireEvent.keyDown(listHandle, { key: 'ArrowLeft' });
+    }
+    expect(listAside.style.width).toBe('50px');
+
+    const filesHandle = screen.getByRole('separator', { name: 'Resize shelf diff viewer' });
+    const filesSection = filesHandle.previousElementSibling as HTMLElement;
+    for (let i = 0; i < 20; i++) {
+      fireEvent.keyDown(filesHandle, { key: 'ArrowLeft' });
+    }
+    expect(filesSection.style.width).toBe('50px');
   });
 });

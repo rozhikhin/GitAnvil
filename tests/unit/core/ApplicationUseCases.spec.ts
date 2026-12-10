@@ -95,6 +95,7 @@ function createPorts(workingFiles: FileChange[] = []): {
   const store: WorkspaceStorePort = {
     loadState: vi.fn().mockResolvedValue({
       theme: 'dark',
+      uiFontSize: 13,
       activeRepoPath: 'demo://gitanvil',
       openTabs: [],
       recentRepositories: [],
@@ -103,6 +104,7 @@ function createPorts(workingFiles: FileChange[] = []): {
     addRecentRepository: vi.fn(),
     saveTabs: vi.fn(),
     setTheme: vi.fn(),
+    setUiFontSize: vi.fn(async (s) => s),
     getChangelistState: vi.fn(async (repoPath) => savedChangelists[repoPath] ?? null),
     saveChangelistState: vi.fn(async (repoPath, next) => {
       savedChangelists = { ...savedChangelists, [repoPath]: next };

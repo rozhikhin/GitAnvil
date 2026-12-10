@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { CommitPanel } from '@renderer/features/commit/CommitPanel';
@@ -238,5 +238,30 @@ describe('CommitPanel', () => {
 
     await user.click(screen.getByRole('button', { name: 'Resolve...' }));
     expect(onResolveConflict).toHaveBeenCalledWith('src/conflict.ts');
+  });
+
+  it('allows shrinking CommitPanel sidebar down to 50px', () => {
+    render(
+      <CommitPanel
+        changelists={changelists}
+        selectedDiffFile="src/a.ts"
+        activeDiff={null}
+        diffViewMode="side-by-side"
+        loading={false}
+        onSelectFile={vi.fn()}
+        onDiffModeChange={vi.fn()}
+        onCreateChangelist={vi.fn().mockResolvedValue(true)}
+        onMoveFile={vi.fn().mockResolvedValue(undefined)}
+        onSetActiveChangelist={vi.fn().mockResolvedValue(undefined)}
+        onCommit={vi.fn().mockResolvedValue(true)}
+      />,
+    );
+
+    const sidebar = screen.getByLabelText('Commit Panel');
+    const handle = screen.getByRole('separator', { name: 'Resize commit panel' });
+    for (let i = 0; i < 25; i++) {
+      fireEvent.keyDown(handle, { key: 'ArrowLeft' });
+    }
+    expect(sidebar.style.width).toBe('50px');
   });
 });

@@ -102,6 +102,7 @@ function createMocks(): { git: GitRepositoryPort; store: WorkspaceStorePort } {
   const store: WorkspaceStorePort = {
     loadState: vi.fn().mockResolvedValue({
       theme: 'dark',
+      uiFontSize: 13,
       activeRepoPath: 'demo://gitanvil',
       openTabs: [],
       recentRepositories: [],
@@ -110,6 +111,7 @@ function createMocks(): { git: GitRepositoryPort; store: WorkspaceStorePort } {
     addRecentRepository: vi.fn(),
     saveTabs: vi.fn(),
     setTheme: vi.fn(),
+    setUiFontSize: vi.fn(async (s) => s),
     getChangelistState: vi.fn().mockResolvedValue(null),
     saveChangelistState: vi.fn().mockResolvedValue(undefined),
   };

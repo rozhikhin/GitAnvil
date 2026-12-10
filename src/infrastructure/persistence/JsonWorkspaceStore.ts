@@ -14,6 +14,7 @@ import {
   DEMO_REPO_PATH,
   RepoPath,
 } from '@core/repository/domain/value-objects/RepoPath';
+import { DEFAULT_UI_FONT_SIZE, clampUiFontSize } from '@shared/ipc/schemas';
 import { isErr } from '@shared/kernel/result';
 
 const DEFAULT_DEMO_TAB: WorkspaceTabRecord = {
@@ -24,6 +25,7 @@ const DEFAULT_DEMO_TAB: WorkspaceTabRecord = {
 
 const DEFAULT_STATE: PersistedWorkspaceState = {
   theme: 'dark',
+  uiFontSize: DEFAULT_UI_FONT_SIZE,
   activeRepoPath: DEMO_REPO_PATH,
   openTabs: [DEFAULT_DEMO_TAB],
   recentRepositories: [
@@ -123,6 +125,10 @@ export class JsonWorkspaceStore implements WorkspaceStorePort {
 
       return {
         theme: parsed.theme === 'light' ? 'light' : 'dark',
+        uiFontSize:
+          typeof parsed.uiFontSize === 'number'
+            ? clampUiFontSize(parsed.uiFontSize)
+            : DEFAULT_UI_FONT_SIZE,
         activeRepoPath: reconciledTabs.activeRepoPath,
         openTabs: reconciledTabs.openTabs,
         recentRepositories,
@@ -178,6 +184,15 @@ export class JsonWorkspaceStore implements WorkspaceStorePort {
       const state = await this.loadState();
       await this.saveState({ ...state, theme });
       return theme;
+    });
+  }
+
+  setUiFontSize(fontSize: number): Promise<number> {
+    return this.enqueueWrite(async () => {
+      const clamped = clampUiFontSize(fontSize);
+      const state = await this.loadState();
+      await this.saveState({ ...state, uiFontSize: clamped });
+      return clamped;
     });
   }
 

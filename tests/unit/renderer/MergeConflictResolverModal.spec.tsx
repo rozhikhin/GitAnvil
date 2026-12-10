@@ -231,4 +231,36 @@ describe('MergeConflictResolverModal', () => {
     await user.click(screen.getByRole('button', { name: 'Continue merge' }));
     expect(onContinue).toHaveBeenCalledWith('merge');
   });
+
+  it('renders vertical SplitHandles between Yours, Result, and Theirs and allows shrinking panes', () => {
+    render(
+      <MergeConflictResolverModal
+        isOpen={true}
+        loading={false}
+        activeOperation="merge"
+        conflictedFiles={conflictedFiles}
+        selectedFilePath="src/config.ts"
+        details={sampleDetails}
+        onSelectFile={vi.fn()}
+        onResolve={vi.fn().mockResolvedValue(true)}
+        onContinueOperation={vi.fn().mockResolvedValue(true)}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const handleLeft = screen.getByRole('separator', { name: 'Resize Yours and Result panes' });
+    const handleRight = screen.getByRole('separator', { name: 'Resize Result and Theirs panes' });
+    const yoursCol = handleLeft.previousElementSibling as HTMLElement;
+    const parsePct = (w: string) => Number.parseFloat(w.match(/([\d.]+)%/)?.[1] ?? 'NaN');
+
+    const initialPct = parsePct(yoursCol.style.width);
+    fireEvent.keyDown(handleLeft, { key: 'ArrowLeft' });
+    expect(parsePct(yoursCol.style.width)).toBeLessThan(initialPct);
+
+    for (let i = 0; i < 25; i++) {
+      fireEvent.keyDown(handleLeft, { key: 'ArrowLeft' });
+    }
+    expect(parsePct(yoursCol.style.width)).toBe(5);
+    expect(handleRight).toBeInTheDocument();
+  });
 });

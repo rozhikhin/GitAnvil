@@ -20,6 +20,7 @@ afterEach(async () => {
 function createStubStore(): WorkspaceStorePort {
   const emptyState = {
     theme: 'dark' as const,
+    uiFontSize: 13,
     activeRepoPath: '',
     openTabs: [],
     recentRepositories: [],
@@ -30,6 +31,7 @@ function createStubStore(): WorkspaceStorePort {
     addRecentRepository: async () => emptyState,
     saveTabs: async () => emptyState,
     setTheme: async (t) => t,
+    setUiFontSize: async (s) => s,
     getChangelistState: async () => null,
     saveChangelistState: async () => {},
   };

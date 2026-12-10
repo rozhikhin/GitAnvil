@@ -140,6 +140,7 @@ import { JsonWorkspaceStore } from '@infra/persistence/JsonWorkspaceStore';
 import type {
   InitialWorkspaceStateDto,
   TabMutationResultDto,
+  WorkspaceSettingsDto,
   WorkspaceTabDto,
 } from '@shared/ipc/schemas';
 import type { AppError } from '@shared/kernel/errors';
@@ -405,6 +406,8 @@ export interface AppContainer {
   closeTab(repoPath: string): Promise<Result<TabMutationResultDto, AppError>>;
   switchToDemo(): Promise<Result<WorkspaceSnapshot, AppError>>;
   setTheme(theme: WorkspaceTheme): Promise<Result<WorkspaceTheme, AppError>>;
+  getSettings(): Promise<Result<WorkspaceSettingsDto, AppError>>;
+  setUiFontSize(fontSize: number): Promise<Result<number, AppError>>;
   getSnapshot(
     repoPath: string,
     filter?: CommitFilter,
@@ -605,6 +608,7 @@ export function createAppContainer(workspaceFilePath: string, appVersion: string
       return ok({
         appVersion,
         theme: persisted.theme,
+        uiFontSize: persisted.uiFontSize,
         activeRepoPath: targetPath,
         openTabs: enrichTabsWithSnapshot(reconciled.openTabs, snapshotRes.value),
         recentRepositories,
@@ -647,6 +651,19 @@ export function createAppContainer(workspaceFilePath: string, appVersion: string
 
     async setTheme(theme: WorkspaceTheme): Promise<Result<WorkspaceTheme, AppError>> {
       const saved = await store.setTheme(theme);
+      return ok(saved);
+    },
+
+    async getSettings(): Promise<Result<WorkspaceSettingsDto, AppError>> {
+      const persisted = await store.loadState();
+      return ok({
+        theme: persisted.theme,
+        uiFontSize: persisted.uiFontSize,
+      });
+    },
+
+    async setUiFontSize(fontSize: number): Promise<Result<number, AppError>> {
+      const saved = await store.setUiFontSize(fontSize);
       return ok(saved);
     },
 

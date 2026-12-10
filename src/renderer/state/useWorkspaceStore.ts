@@ -20,10 +20,12 @@ import type {
   RemoteProgressEventDto,
   SubmoduleInfoDto,
   ThemeMode,
+  WorkspaceSettingsDto,
   WorkspaceSnapshotDto,
   WorkspaceTabDto,
   WorktreeInfoDto,
 } from '@shared/ipc/schemas';
+import { DEFAULT_UI_FONT_SIZE, clampUiFontSize } from '@shared/ipc/schemas';
 import type { AppError, AppErrorCode } from '@shared/kernel/errors';
 import { isErr, type Result } from '@shared/kernel/result';
 import { gitAnvilClient } from '../services/gitAnvilClient';
@@ -159,10 +161,12 @@ let rebaseSeq = 0;
 let fileHistorySeq = 0;
 let fileHistoryDiffSeq = 0;
 let fileBlameSeq = 0;
+let fontSizeSeq = 0;
 
 export interface WorkspaceState extends TabSessionState {
   appVersion: string;
   theme: ThemeMode;
+  uiFontSize: number;
   activeRepoPath: string;
   openTabs: WorkspaceTabDto[];
   tabSessions: Record<string, TabSessionState>;
@@ -200,6 +204,10 @@ export interface WorkspaceState extends TabSessionState {
   selectAndOpenRepository(): Promise<void>;
   switchToDemo(): Promise<void>;
   setTheme(theme: ThemeMode): Promise<void>;
+  setUiFontSize(fontSize: number): Promise<void>;
+  stepUiFontSize(delta: number): Promise<void>;
+  applyExternalSettings(settings: WorkspaceSettingsDto): void;
+  openSettingsWindow(): Promise<void>;
   setActiveTool(tool: ActiveToolTab): void;
   toggleBranchesPane(): void;
   setCommitFilter(patch: Partial<CommitFilterDto>): Promise<void>;
@@ -678,6 +686,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     ...initialSession,
     appVersion: '0.4.0',
     theme: 'dark',
+    uiFontSize: DEFAULT_UI_FONT_SIZE,
     activeRepoPath: 'demo://gitanvil',
     openTabs: [{ path: 'demo://gitanvil', name: 'GitAnvil Demo', isDemo: true }],
     tabSessions: {},
@@ -713,8 +722,15 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         return;
       }
 
-      const { appVersion, theme, activeRepoPath, openTabs, recentRepositories, snapshot } =
-        res.value;
+      const {
+        appVersion,
+        theme,
+        uiFontSize,
+        activeRepoPath,
+        openTabs,
+        recentRepositories,
+        snapshot,
+      } = res.value;
       const firstCommitHash = snapshot.commitGraph[0]?.commit.hash ?? null;
       const firstChangePath = snapshot.changelists.flatMap((c) => c.files)[0]?.path ?? null;
 
@@ -759,6 +775,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         ...activeSession,
         appVersion,
         theme,
+        uiFontSize: clampUiFontSize(uiFontSize),
         activeRepoPath,
         openTabs: initialTabs,
         tabSessions: nextSessions,
@@ -1206,6 +1223,41 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     async setTheme(theme: ThemeMode) {
       set({ theme });
       await gitAnvilClient.setTheme({ theme });
+    },
+
+    async setUiFontSize(fontSize: number) {
+      const clamped = clampUiFontSize(fontSize);
+      const seq = ++fontSizeSeq;
+      set({ uiFontSize: clamped });
+      const res = await gitAnvilClient.setUiFontSize({ uiFontSize: clamped });
+      if (seq !== fontSizeSeq) return;
+      if (isErr(res)) {
+        patchTab(get().activeRepoPath, { error: res.error.message, errorCode: res.error.code });
+      } else if (res.value !== clamped) {
+        set({ uiFontSize: res.value });
+      }
+    },
+
+    async stepUiFontSize(delta: number) {
+      const current = get().uiFontSize;
+      const target = clampUiFontSize(current + delta);
+      if (target === current) return;
+      await get().setUiFontSize(target);
+    },
+
+    applyExternalSettings(settings: WorkspaceSettingsDto) {
+      ++fontSizeSeq;
+      set({
+        theme: settings.theme,
+        uiFontSize: clampUiFontSize(settings.uiFontSize),
+      });
+    },
+
+    async openSettingsWindow() {
+      const res = await gitAnvilClient.openSettingsWindow();
+      if (isErr(res)) {
+        patchTab(get().activeRepoPath, { error: res.error.message, errorCode: res.error.code });
+      }
     },
 
     setActiveTool(tool: ActiveToolTab) {

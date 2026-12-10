@@ -2,6 +2,14 @@
 
 All notable changes to **GitAnvil** are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [Unreleased]
+
+### Added (`015-settings-window-font-and-pane-sizing`)
+
+- **Separate Settings Window & Persistent Global UI Font Size**: Added a singleton sandboxed `Settings — GitAnvil` secondary `BrowserWindow` (`?window=settings`, opened via `TopToolbar`, `CommandPalette`, or `Ctrl+,`) with `Appearance` / `Font Size (All Panels)` controls (`9px`–`24px`, slider, numeric input, `-`/`+` buttons, `Reset (13px)`, and live preview), `UiFontSizeSchema` / `WorkspaceSettingsSchema` IPC contracts (`workspace:getSettings`, `workspace:setUiFontSize`, `workspace:openSettingsWindow`, `workspace:settingsChanged`), and `JsonWorkspaceStore.setUiFontSize` persistence with live cross-window sync.
+- **Ctrl + Mouse Wheel Font Scaling Across All Panels**: Added CSS custom property scaling (`--ui-font-size` and `--ui-font-scale` including scaled `.text-[11px]`, `.text-[10px]`, `.text-[9px]` utilities and dynamic `GitLogView` virtual row heights), `useFontZoomShortcuts` (`Ctrl + Mouse Wheel`, `Ctrl+=`, `Ctrl+-`, `Ctrl+0`), and `setVisualZoomLevelLimits(1, 1)` so text zooming scales every panel cleanly without distorting Electron window zoom.
+- **Flexible `50px` Minimum Pane Sizing**: Added shared `paneSizing.ts` (`MIN_PANE_SIZE_PX = 50`) and relaxed all `SplitHandle` bounds across `BranchesPane`, `GitLogView` (horizontal and vertical splits), `CommitPanel`, `ShelfPanel`, `FileHistoryBlameModal` (new vertical `SplitHandle`), and `MergeConflictResolverModal` (converted to 3 resizable columns with `SplitHandle`s) so every container boundary can shrink down to `50px`.
+
 ## [0.4.0] - 2026-12-09 — Phase 4 (Polish & Distribution)
 
 ### Added (`014-signed-releases-and-polish`)

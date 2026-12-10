@@ -9,14 +9,20 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type {
-  CommitDetailsDto,
-  CommitFilterDto,
-  CommitGraphRowDto,
-  CommitRefDto,
-  FileDiffDto,
+import {
+  DEFAULT_UI_FONT_SIZE,
+  type CommitDetailsDto,
+  type CommitFilterDto,
+  type CommitGraphRowDto,
+  type CommitRefDto,
+  type FileDiffDto,
 } from '@shared/ipc/schemas';
 import { SplitHandle } from '../../components/SplitHandle';
+import {
+  MIN_PANE_SIZE_PX,
+  clampPanePercent,
+  clampPaneSize,
+} from '../../components/paneSizing';
 import type { DiffViewMode } from '../../state/useWorkspaceStore';
 import { DiffViewer } from '../diff/DiffViewer';
 import { CommitDetailsPane } from './CommitDetailsPane';
@@ -31,6 +37,7 @@ interface GitLogViewProps {
   selectedDiffFile: string | null;
   activeDiff: FileDiffDto | null;
   diffViewMode: DiffViewMode;
+  uiFontSize?: number;
   hasMore?: boolean;
   loadingMore?: boolean;
   onLoadMore?: () => void;
@@ -66,6 +73,7 @@ export function GitLogView({
   selectedDiffFile,
   activeDiff,
   diffViewMode,
+  uiFontSize = DEFAULT_UI_FONT_SIZE,
   hasMore = false,
   loadingMore = false,
   onLoadMore,
@@ -91,7 +99,9 @@ export function GitLogView({
   } | null>(null);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const logContainerRef = useRef<HTMLDivElement | null>(null);
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
+  const rowHeight = Math.max(20, Math.round(ROW_HEIGHT * (uiFontSize / DEFAULT_UI_FONT_SIZE)));
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const pendingFocusHashRef = useRef<string | null>(null);
   const lastAutoRequestedCountRef = useRef<number | null>(null);
@@ -141,7 +151,7 @@ export function GitLogView({
   const rowVirtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollContainerRef.current,
-    estimateSize: () => ROW_HEIGHT,
+    estimateSize: () => rowHeight,
     overscan: 10,
     initialRect: { width: 800, height: 600 },
     observeElementRect: (instance, cb) =>
@@ -153,6 +163,10 @@ export function GitLogView({
         cb(rect);
       }),
   });
+
+  useEffect(() => {
+    rowVirtualizer.measure();
+  }, [rowHeight, rowVirtualizer]);
 
   const virtualItems = rowVirtualizer.getVirtualItems();
   const lastVirtualIndex = virtualItems[virtualItems.length - 1]?.index ?? -1;
@@ -197,9 +211,9 @@ export function GitLogView({
   };
 
   return (
-    <div className="flex h-full flex-1 overflow-hidden">
+    <div ref={logContainerRef} className="flex h-full flex-1 overflow-hidden">
       {/* Left/Center: Filters + Virtualized Commit DAG Table */}
-      <section className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <section className="flex min-w-[50px] flex-1 flex-col overflow-hidden">
         <div
           className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2"
           style={{
@@ -208,7 +222,7 @@ export function GitLogView({
           }}
         >
           <div
-            className="flex min-w-44 flex-1 items-center gap-1.5 rounded border px-2 py-1"
+            className="flex min-w-0 flex-1 items-center gap-1.5 rounded border px-2 py-1"
             style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
           >
             <Search size={13} style={{ color: 'var(--text-muted)' }} />
@@ -349,7 +363,7 @@ export function GitLogView({
                             navigateByDelta(virtualRow.index, -1);
                           }
                         }}
-                        className="flex h-7 cursor-pointer items-center gap-2 px-2 text-xs transition-colors hover:bg-[var(--bg-hover)]"
+                        className="flex cursor-pointer items-center gap-2 px-2 text-xs transition-colors hover:bg-[var(--bg-hover)]"
                         style={{
                           position: 'absolute',
                           top: 0,
@@ -364,7 +378,7 @@ export function GitLogView({
                           <CommitGraphSvg
                             row={row}
                             maxLanes={maxGraphLanes}
-                            rowHeight={ROW_HEIGHT}
+                            rowHeight={rowHeight}
                           />
                           <div className="flex min-w-0 flex-1 items-center gap-1.5">
                             {row.commit.refs.map((ref) => {
@@ -455,14 +469,20 @@ export function GitLogView({
       <SplitHandle
         orientation="vertical"
         label="Resize commit details panel"
-        onDragDelta={(dx) => setDetailsWidth((w) => Math.max(280, Math.min(680, w - dx)))}
+        onDragDelta={(dx) =>
+          setDetailsWidth((w) => clampPaneSize(w - dx, logContainerRef.current?.clientWidth ?? 0))
+        }
       />
 
       {/* Right Split: Commit Details + Diff Preview */}
       <aside
         ref={splitContainerRef}
         className="flex shrink-0 flex-col overflow-hidden"
-        style={{ width: `${detailsWidth}px` }}
+        style={{
+          width: `${detailsWidth}px`,
+          minWidth: MIN_PANE_SIZE_PX,
+          maxWidth: 'calc(100% - 54px)',
+        }}
       >
         <div className="overflow-hidden" style={{ height: `${detailsHeightPct}%` }}>
           <CommitDetailsPane
@@ -484,7 +504,7 @@ export function GitLogView({
           onDragDelta={(dy) => {
             const totalHeight = splitContainerRef.current?.clientHeight || 500;
             const deltaPct = (dy / totalHeight) * 100;
-            setDetailsHeightPct((pct) => Math.max(20, Math.min(80, pct + deltaPct)));
+            setDetailsHeightPct((pct) => clampPanePercent(pct + deltaPct, totalHeight));
           }}
         />
 

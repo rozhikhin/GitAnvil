@@ -42,11 +42,13 @@ import {
   ResolveConflictRequestSchema,
   SetActiveChangelistRequestSchema,
   SetThemeRequestSchema,
+  SetUiFontSizeRequestSchema,
   SkipOperationRequestSchema,
   UpdateSubmoduleRequestSchema,
+  type WorkspaceSettingsDto,
 } from '@shared/ipc/schemas';
 import { unexpectedError, validationError, type AppError } from '@shared/kernel/errors';
-import { err, ok, type Result } from '@shared/kernel/result';
+import { err, isErr, ok, type Result } from '@shared/kernel/result';
 import type { AppContainer } from '../container';
 
 async function withValidatedInput<TSchema extends z.ZodTypeAny, TOut>(
@@ -66,9 +68,15 @@ async function withValidatedInput<TSchema extends z.ZodTypeAny, TOut>(
   }
 }
 
+export interface WindowActions {
+  openSettingsWindow?: () => Promise<void> | void;
+  broadcastSettingsChanged?: (settings: WorkspaceSettingsDto, excludeSenderId?: number) => void;
+}
+
 export function registerIpcHandlers(
   container: AppContainer,
   getWindow: () => BrowserWindow | null,
+  windowActions?: WindowActions,
 ): void {
   ipcMain.handle(IPC_CHANNELS.WORKSPACE_GET_INITIAL_STATE, async () => {
     try {
@@ -124,9 +132,48 @@ export function registerIpcHandlers(
     }
   });
 
-  ipcMain.handle(IPC_CHANNELS.WORKSPACE_SET_THEME, (_event, rawInput) =>
-    withValidatedInput(SetThemeRequestSchema, rawInput, ({ theme }) => container.setTheme(theme)),
+  ipcMain.handle(IPC_CHANNELS.WORKSPACE_SET_THEME, (event, rawInput) =>
+    withValidatedInput(SetThemeRequestSchema, rawInput, async ({ theme }) => {
+      const res = await container.setTheme(theme);
+      if (!isErr(res) && windowActions?.broadcastSettingsChanged) {
+        const settingsRes = await container.getSettings();
+        if (!isErr(settingsRes)) {
+          windowActions.broadcastSettingsChanged(settingsRes.value, event.sender.id);
+        }
+      }
+      return res;
+    }),
   );
+
+  ipcMain.handle(IPC_CHANNELS.WORKSPACE_GET_SETTINGS, async () => {
+    try {
+      return await container.getSettings();
+    } catch (cause) {
+      return err(unexpectedError(cause));
+    }
+  });
+
+  ipcMain.handle(IPC_CHANNELS.WORKSPACE_SET_UI_FONT_SIZE, (event, rawInput) =>
+    withValidatedInput(SetUiFontSizeRequestSchema, rawInput, async ({ uiFontSize }) => {
+      const res = await container.setUiFontSize(uiFontSize);
+      if (!isErr(res) && windowActions?.broadcastSettingsChanged) {
+        const settingsRes = await container.getSettings();
+        if (!isErr(settingsRes)) {
+          windowActions.broadcastSettingsChanged(settingsRes.value, event.sender.id);
+        }
+      }
+      return res;
+    }),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.WORKSPACE_OPEN_SETTINGS_WINDOW, async () => {
+    try {
+      await windowActions?.openSettingsWindow?.();
+      return ok(undefined);
+    } catch (cause) {
+      return err(unexpectedError(cause));
+    }
+  });
 
   ipcMain.handle(IPC_CHANNELS.GIT_GET_SNAPSHOT, (_event, rawInput) =>
     withValidatedInput(GetSnapshotRequestSchema, rawInput, ({ repoPath, filter }) =>
